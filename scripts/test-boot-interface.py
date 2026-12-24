@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import os
 import re
 import struct
 import subprocess
@@ -288,7 +289,13 @@ def check_provenance(root: pathlib.Path, gates: Gates) -> None:
         gates.check((root / "uefi/repo/NOTICE.md").is_file() and
                     (root / "uefi/repo/LICENSES/other/APSL-2.0").is_file(), "provided UEFI licence notices present")
         for rel, rec in (um.get("preserved_outputs") or {}).items():
-            p = root / "uefi" / rel
+            archive = os.environ.get("HAOTIAN_UEFI_ARCHIVE")
+            if not archive:
+                gates.check(not (root / "uefi" / rel).exists() and
+                            bool(re.fullmatch("[a-f0-9]{64}", rec.get("sha256", ""))),
+                            f"archive metadata only, private UEFI output excluded: {rel}")
+                continue
+            p = pathlib.Path(archive) / rel
             if not p.is_file():
                 gates.fail(f"preserved UEFI output {rel} present")
                 continue
