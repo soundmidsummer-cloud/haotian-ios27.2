@@ -47,6 +47,15 @@ def audit():
     found = sorted(str(p.as_posix()) for glob in ("patches/kernel-*.patch",
                    "patches/opencore-*.patch", "uefi/patches/*.patch") for p in Path().glob(glob))
     require(found == [q["path"] for q in QUEUE] and len(found) == UP["patch_count"], "queue drift")
+    extra = load("auxiliary.json")
+    paths = found + [q["path"] for q in extra]
+    files = sorted(p.as_posix() for folder in ("boot", "uefi", "patches", "tools")
+                   for p in Path(folder).rglob("*.patch"))
+    require(sorted(paths) == files, "unclassified patch")
+    for q in extra:
+        path = Path(q["path"])
+        require(not path.is_symlink() and sha(path) == q["sha256"] and q["abi"]
+                and re.fullmatch("[a-f0-9]{40}", q["source"]), "auxiliary drift: " + str(path))
     for q in QUEUE:
         path = Path(q["path"])
         group = "uefi" if path.parts[0] == "uefi" else ("kernel" if path.name.startswith("kernel-") else "bootloader")
@@ -134,7 +143,25 @@ def compare(source, new, repo):
             + "\n" + run("diff", "--name-status", span) + "\n~~~\n")
 
 
+def stage_candidate(repo, new, todo, destination, expected):
+    # Reapply to a fresh checkout and compare Git tree IDs before running tests.
+    dest = destination.resolve()
+    require(not dest.is_relative_to(ROOT) and not dest.exists(), "use a new directory outside the device repo")
+    dest.mkdir(exist_ok=False)
+    git("init", "-q", root=dest)
+    git("config", "core.autocrlf", "false", root=dest)
+    git("fetch", "--quiet", "--no-tags", repo, new, root=dest)
+    git("checkout", "-q", "--detach", new, root=dest)
+    for q in todo:
+        git("apply", "--index", "--whitespace=nowarn", str(ROOT / q["path"]), root=dest)
+    require(git("write-tree", root=dest) == expected, "checkout differs from replay tree")
+    print("Candidate with local patches staged:", dest)
+
+
 def sync(args):
+    if args.stage:
+        require(args.task in ("upstream-sync", "patch-rebase") and args.commit,
+                "--stage needs a reviewed --commit for replay")
     if args.task == "k90-diff":
         parts = []
         for ref in K90["sources"]:
@@ -161,7 +188,10 @@ def sync(args):
                     text += "\nAlready present " + commit + "\n"
             ok, result = replay(repo, new, todo)
             text += "\n" + ("Candidate tree " if ok else "Conflict at ") + result
-            text += "\n\nTrial only. No checkout or production lock was changed."
+            if ok and args.stage:
+                stage_candidate(repo, new, todo, args.stage, result)
+                text += "\nIsolated checkout verified against the index tree."
+            text += "\n\nTrial only. The device checkout and production lock were left intact."
         report("upstream-sync-report.md", text)
         require(ok, "resolve in a separate worktree before promotion")
 
@@ -172,6 +202,7 @@ def main():
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--group")
     parser.add_argument("--commit")
+    parser.add_argument("--stage", type=Path, help="export a reviewed trial outside this repo")
     args = parser.parse_args()
     audit()
     if args.task == "firmware-check":

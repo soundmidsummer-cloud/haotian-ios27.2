@@ -1,0 +1,172 @@
+[
+  {
+    "path": "boot/uefi-loader/haotian-multicore.patch",
+    "sha256": "db8a4ac038213c6498fbc387c15734fe3573bcc535bf1eac36f4ca2f246c7466",
+    "source": "4537b8070d3f5d6084890bf15be527028a9dc702",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "boot/uefi-loader/haotian-multicore.patch",
+    "xnu": "12377.121.6",
+    "abi": "secondary entry FDT property, CPU selection and PAC handoff",
+    "profile": "xnu-uefi 34f62f9b00028eab92c50f7224890354f31160e0"
+  },
+  {
+    "path": "patches/annibale/0001-annibalemetal-prewarm-qos-background.patch",
+    "sha256": "870a097741560224fdff46a88b651d2c278497790c917bfe90a453f5858b1dac",
+    "source": "f3d4447a24c9150a1d64ecd50385ff4324dd050e",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/annibale/0001-annibalemetal-prewarm-qos-background.patch",
+    "xnu": "12377.121.6",
+    "abi": "worker scheduling QoS only",
+    "profile": "scripts/build-annibale-metal.sh"
+  },
+  {
+    "path": "patches/annibale/0002-mesa-ir3-compile-queue-qos-background.patch",
+    "sha256": "6d53d05a7b2fcca772235ec50b6a72fac6512c36528864bef61d572c48311600",
+    "source": "f3d4447a24c9150a1d64ecd50385ff4324dd050e",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/annibale/0002-mesa-ir3-compile-queue-qos-background.patch",
+    "xnu": "12377.121.6",
+    "abi": "worker scheduling QoS only",
+    "profile": "scripts/build-annibale-metal.sh"
+  },
+  {
+    "path": "patches/archived-experiments/opencore-0003-24bpp-framebuffer.patch",
+    "sha256": "3462ed880402d10128a4711fa106b8edce57b57cfcb5bbfe162bc8668617c486",
+    "source": "0e337fc157d706a546a5164cbe6a7dd8b89a87ec",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/archived-experiments/opencore-0003-24bpp-framebuffer.patch",
+    "xnu": null,
+    "abi": "no current target, do not replay",
+    "profile": "historical, excluded"
+  },
+  {
+    "path": "patches/archived-experiments/opencore-0004-opendu-usb-driver.patch",
+    "sha256": "209b58976a88ef067b9f846c6ddcbbedffe4a9c7a2baa4bd7f5deb5087eb967a",
+    "source": "0e337fc157d706a546a5164cbe6a7dd8b89a87ec",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/archived-experiments/opencore-0004-opendu-usb-driver.patch",
+    "xnu": null,
+    "abi": "no current target, do not replay",
+    "profile": "historical, excluded"
+  },
+  {
+    "path": "patches/gpu2/0001-metal2vulkan-answer-gpuCoreCount-amplification-and-threadgroup-memory.patch",
+    "sha256": "eda6cad2c8339c880a968a9a574a2cc207e15ab58255ca56ec22243b11d06ed8",
+    "source": "e945cb91db3fbe2381c4bff14e98426f38bdded6",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/gpu2/0001-metal2vulkan-answer-gpuCoreCount-amplification-and-threadgroup-memory.patch",
+    "xnu": "12377.121.6",
+    "abi": "Metal capabilities, binary archive and heap behavior",
+    "profile": "optional, scripts/build-gpu2-metal.sh"
+  },
+  {
+    "path": "patches/gpu2/0002-adrenometal-binary-archive-opens-empty.patch",
+    "sha256": "9cee42c819702a6ab1b4856ab156fcb4cadaeb7f7e15d250925543bc56043a1f",
+    "source": "e945cb91db3fbe2381c4bff14e98426f38bdded6",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/gpu2/0002-adrenometal-binary-archive-opens-empty.patch",
+    "xnu": "12377.121.6",
+    "abi": "Metal capabilities, binary archive and heap behavior",
+    "profile": "optional, scripts/build-gpu2-metal.sh"
+  },
+  {
+    "path": "patches/gpu2/0003-nativemetal-heap-refusal-diagnostics.patch",
+    "sha256": "75d7c5aaecadd338f3c769d1f3f550f56ae14d297960f50387e999bf1e5e8317",
+    "source": "c167cb4270fc963edf53ff0e0b992a4bfd64ba92",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/gpu2/0003-nativemetal-heap-refusal-diagnostics.patch",
+    "xnu": "12377.121.6",
+    "abi": "Metal capabilities, binary archive and heap behavior",
+    "profile": "optional, scripts/build-gpu2-metal.sh"
+  },
+  {
+    "path": "patches/gpu2/0004-nativemetal-automatic-heap-headroom-and-quiet-fallback.patch",
+    "sha256": "bd297cdc571eb420696a812007aa9365da06b2f3230f2e5dd05d5aecabd50afc",
+    "source": "7b4ac9a0d480813cc338d53fc4846b136915a108",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/gpu2/0004-nativemetal-automatic-heap-headroom-and-quiet-fallback.patch",
+    "xnu": "12377.121.6",
+    "abi": "Metal capabilities, binary archive and heap behavior",
+    "profile": "optional, scripts/build-gpu2-metal.sh"
+  },
+  {
+    "path": "patches/h167/kernel-0090-haotian-power-and-timebase.patch",
+    "sha256": "a36eebc817d343bf7692e5b7af1a7cef11d29821c9a3d944af6b105381d61233",
+    "source": "ffa58c8843080c6a35b8efb2941fd18a254c9b5e",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/kernel-0090-haotian-power-and-timebase.patch",
+    "xnu": "12377.121.6",
+    "abi": "SCMI and timebase, conflicts with device tuning",
+    "profile": "excluded, h167"
+  },
+  {
+    "path": "patches/legacy-haotian/kernel-0001-apfs-write-reserve-4mb.patch",
+    "sha256": "56fcfd5b403350905f95ea19c4d3fb3f7f645060da80abe484bb646aa36e1619",
+    "source": "31f5cf03385fdb69d3c2a5f9382eb3b975f0f1d8",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/legacy-haotian/kernel-0001-apfs-write-reserve-4mb.patch",
+    "xnu": null,
+    "abi": "no current target, do not replay",
+    "profile": "historical, excluded"
+  },
+  {
+    "path": "patches/legacy-haotian/kernel-0002-build-inputs-zap-air.patch",
+    "sha256": "848b3b5a01170cf823a33444c82c6f8116b83d05eb6b36f14e2b74019c92d376",
+    "source": "33c0f9eff7a3bb0bf120ea0d9d154ca5f2684875",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/legacy-haotian/kernel-0002-build-inputs-zap-air.patch",
+    "xnu": null,
+    "abi": "no current target, do not replay",
+    "profile": "historical, excluded"
+  },
+  {
+    "path": "patches/uim-als/kernel-0106-haotian-uim-frpc.patch",
+    "sha256": "183c88057862724ff25704c9795f413151f1f56cc55907d187814188d3279d63",
+    "source": "b4e3233ebf3cb70cc2dcddd34c6ba83436b9e77f",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "patches/kernel-0106-haotian-uim-frpc.patch",
+    "xnu": "12377.121.6",
+    "abi": "FRPC, QMI, sensor transport and userland layout",
+    "profile": "excluded, UIM"
+  },
+  {
+    "path": "tools/ath12k-scan-test.patch",
+    "sha256": "6ca229c6a57eb8bf99134a2e8b8007d89d729c6b81e755cd50a6a4df3b3438ab",
+    "source": "b734a4c941cbb7d23507e94bbda5dcd5d1bc809e",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "tools/ath12k-scan-test.patch",
+    "xnu": "12377.121.6",
+    "abi": "host simulation only",
+    "profile": "ath12k Linux v7.0.14 / UniXNU f6bf561f92cc42761bdd417fce1d53fe1db9477c"
+  },
+  {
+    "path": "tools/ath12k-scan.patch",
+    "sha256": "f091b4f73e235d5bf565c4b612f1d746f325f03481375735582e46ff20b61f5c",
+    "source": "b734a4c941cbb7d23507e94bbda5dcd5d1bc809e",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "tools/ath12k-scan.patch",
+    "xnu": "12377.121.6",
+    "abi": "WMI, station and scan events, no external syscall changes",
+    "profile": "ath12k Linux v7.0.14 / UniXNU f6bf561f92cc42761bdd417fce1d53fe1db9477c"
+  },
+  {
+    "path": "tools/ath12k-station-test.patch",
+    "sha256": "537e1d8dcf2e617b7b154087e8ce6252a049d38d12c32daa784a49c03fe3e4a5",
+    "source": "b734a4c941cbb7d23507e94bbda5dcd5d1bc809e",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "tools/ath12k-station-test.patch",
+    "xnu": "12377.121.6",
+    "abi": "host simulation only",
+    "profile": "ath12k Linux v7.0.14 / UniXNU f6bf561f92cc42761bdd417fce1d53fe1db9477c"
+  },
+  {
+    "path": "tools/ath12k-station.patch",
+    "sha256": "3ad166599b6a6cedd918ebb8621fd544e8b8ee0d084fcbbb0601903fc67401dd",
+    "source": "b734a4c941cbb7d23507e94bbda5dcd5d1bc809e",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "original_path": "tools/ath12k-station.patch",
+    "xnu": "12377.121.6",
+    "abi": "WMI, station and scan events, no external syscall changes",
+    "profile": "ath12k Linux v7.0.14 / UniXNU f6bf561f92cc42761bdd417fce1d53fe1db9477c"
+  }
+]

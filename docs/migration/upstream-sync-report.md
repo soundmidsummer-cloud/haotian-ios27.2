@@ -1,6 +1,6 @@
 # upstream-sync-report
 
-2026-12-24T12:43:53+00:00
+2026-12-24T13:04:21+00:00
 
 https://github.com/oosexgang/hakios-xnu-kernel.git
 
@@ -29,4 +29,4 @@ error: patch failed: drivers/iokit/BoardGPU.cpp:1868
 error: drivers/iokit/BoardGPU.cpp: patch does not apply
 
 
-Trial only. No checkout or production lock was changed.
+Trial only. The device checkout and production lock were left intact.
