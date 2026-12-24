@@ -1152,6 +1152,15 @@
     "abi": "GPU firmware input validation only"
   },
   {
+    "component": "kernel",
+    "path": "patches/kernel-0130-scmi-explicit-minimum.patch",
+    "sha256": "241778d6fae7d54bba61d4497abcd3da33ccdd3f04051c71033d97854bb39c88",
+    "source": "3a1cf607afc3fe6dedc0754f9638b381fc4186c1",
+    "repo": "soundmidsummer-cloud/haotian-hakios",
+    "xnu": "12377.121.6",
+    "abi": "Local change based on the haotian SCMI overlay. No layout change. Honor firmware limits and test static and governor modes."
+  },
+  {
     "component": "bootloader",
     "path": "patches/opencore-0001-OcProfileLib-OpenCore-ignore-placeholder-vendor-devi.patch",
     "sha256": "cc8241d2d10d01f33fff68a02bc007773890aba8821afb9bc26c0361cbad61e4",

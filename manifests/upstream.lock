@@ -5,8 +5,8 @@
   "observed": "af2c28996adea7dabcc63fe323a8170e1e8b9dd3",
   "last_sync_utc": "2026-12-24T12:42:11+00:00",
   "adaptation_base": "3a1cf607afc3fe6dedc0754f9638b381fc4186c1",
-  "patch_count": 138,
-  "kernel_patches": 128,
+  "patch_count": 139,
+  "kernel_patches": 129,
   "backports": [
     "e6bc7ddbd060034c4f5cd3bca089a9dca091edcf"
   ],

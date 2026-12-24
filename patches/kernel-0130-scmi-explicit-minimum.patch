@@ -1,0 +1,163 @@
+Subject: haotian: respect explicit SCMI lower limits; test both governor modes
+Base: 3a1cf607afc3fe6dedc0754f9638b381fc4186c1 on f6255b626910bede2f147b91f763af359119fd9f
+
+diff --git a/drivers/board/scmi_perf.c b/drivers/board/scmi_perf.c
+--- a/drivers/board/scmi_perf.c
++++ b/drivers/board/scmi_perf.c
+@@ -369,6 +369,8 @@
+ 		}
+ 		have_limits = scmi_query(SCMI_PERF_LIMITS_GET, &domain, 1, limits, 2, &words) == 0 && words >= 2;
+ 		if (have_limits) {
++			/* The governor needs the firmware minimum even without DESCRIBE_LEVELS. */
++			scmi_min[domain] = limits[1];
+ 			hakios_say("scmi-perf: domain %u limits %u..%u\n", domain, limits[1], limits[0]);
+ 		} else {
+ 			uint32_t top_lvl = sustained;
+diff --git a/workbench/scmi_perf_test.c b/workbench/scmi_perf_test.c
+--- a/workbench/scmi_perf_test.c
++++ b/workbench/scmi_perf_test.c
+@@ -161,6 +161,7 @@
+ 
+ #pragma GCC diagnostic ignored "-Wformat"
+ #include "board/board.c"
++uint64_t hakios_touch_last; /* no touchscreen in this firmware model */
+ #include "board/scmi_perf.c"
+ #include "board/thermal_core.h"
+ 
+@@ -304,7 +305,7 @@
+ raises_when_asked(void)
+ {
+ 	channel();
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(sets == 3, "one set per domain: %u", sets);
+ 	for (unsigned d = 0; d < 3; d++) {
+@@ -343,7 +344,7 @@
+ {
+ 	channel();
+ 	level_fails_after_a_set = true;
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(sets == 3 && logged("scmi-perf: domain 0 asked for level 3000: status 0, now -1"), "said: %s", log_text);
+ }
+@@ -378,7 +379,7 @@
+ 
+ 	channel();
+ 	extra_words = 3;
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(logged("SCMI performance 4.0, 3 domains") && hakios_scmi_perf_domain(2, &found, &top) && found == 1002 && top == 3002,
+ 	    "taken as they are: %s", log_text);
+@@ -402,7 +403,7 @@
+ sets_are_clamped_and_errors_preserve_state(void)
+ {
+ 	channel();
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(sets == 3, "each raised: %u", sets);
+ 	CHECK(hakios_scmi_perf_set(0, UINT32_MAX) == 0 && levels[0] == 3000, "clamped to the top");
+@@ -422,7 +423,7 @@
+ taken_without_an_answer(void)
+ {
+ 	channel();
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	behaviour = OTHER_TOKEN;                /* (the firmware sets the level; its answer carries another token) */
+ 	CHECK(hakios_scmi_perf_set(0, 2500) == -103 && levels[0] == 2500, "the level taken, the answer not ours");
+@@ -438,7 +439,7 @@
+ {
+ 	channel();
+ 	missing_level = true;
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	uint32_t found, top;
+ 
+@@ -460,7 +461,7 @@
+ 
+ 	channel();
+ 	short_of = messages[i];
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	if (i < 2) {
+ 		CHECK(logged("SCMI performance protocol unavailable") && !hakios_scmi_perf_domain(0, &found, &top), "case %u: none: %s", i,
+@@ -482,7 +483,7 @@
+ 	channel();
+ 	top_at_level = 0;
+ 	top_below_level = 1;
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(hakios_scmi_perf_domain(0, &found, &top) && found == 1000 && top == 1000, "the top at the level: %u, %u", found, top);
+ 	CHECK(!hakios_scmi_perf_domain(1, &found, &top), "a top under the level: not handed on");
+@@ -516,7 +517,7 @@
+ 
+ 	channel();
+ 	refuse_first_set_of = 1;
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(levels[0] == 3000 && levels[1] == 1001 && levels[2] == 3002, "the others raised: %u %u %u", levels[0], levels[1], levels[2]);
+ 	CHECK(hakios_scmi_perf_domain(0, &found, &top) && top == 3000, "a raised one handed on with its top: %u", top);
+@@ -534,7 +535,7 @@
+ set_below_the_floor_clamped(void)
+ {
+ 	channel();
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(hakios_scmi_perf_set(0, 0) == 0 && levels[0] == 1000, "clamped to the level found: %u", levels[0]);
+ 	CHECK(hakios_scmi_perf_set(2, 999) == 0 && levels[2] == 1002, "and just under it: %u", levels[2]);
+@@ -550,7 +551,7 @@
+ 
+ 	channel();
+ 	not_indexed = 1;
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(hakios_scmi_perf_domain(0, &found, &top) && levels[0] == 3000, "the indexed one before it as before");
+ 	CHECK(!hakios_scmi_perf_domain(1, &found, &top) && !hakios_scmi_perf_domain(2, &found, &top), "it and the next not handed on");
+@@ -564,7 +565,7 @@
+ quiesce_with_the_channel_left_busy(void)
+ {
+ 	channel();
+-	boot_args = "scmi_perf=2";
++	boot_args = "scmi_perf=2 scmi_gov=0";
+ 	hakios_scmi_perf_init();
+ 	CHECK(levels[0] == 3000 && levels[2] == 3002, "raised");
+ 	unsigned rung = rings;
+@@ -596,11 +597,27 @@
+ 	CHECK(asked_n == 0 && log_text[0] == 0 && mapped_elsewhere == 0, "nothing on a board that does not list it: %s", log_text);
+ }
+ 
++/* The default dynamic governor uses firmware minima, not boot levels. */
++static void
++governor_limits(void)
++{
++	channel();
++	boot_args = "scmi_perf=2";
++	hakios_scmi_perf_init();
++	for (unsigned d = 0; d < 3; ++d) {
++		uint32_t lo = 0, hi = 0;
++		CHECK(hakios_scmi_perf_domain(d, &lo, &hi) && lo == 300 + d && hi == 3000 + d,
++		    "domain %u reports the firmware limits", d);
++		CHECK(hakios_scmi_perf_set(d, 0) == 0 && levels[d] == 300 + d,
++		    "domain %u does not drop below its advertised level", d);
++	}
++}
++
+ int
+ main(int argc, char **argv)
+ {
+ 	static const struct { const char *name; void (*run)(void); unsigned cases; } scenarios[] = {
+-		{ "reads_and_says", reads_and_says, 1 }, { "four_domains_at_most", four_domains_at_most, 1 },
++		{ "governor_limits", governor_limits, 1 }, { "reads_and_says", reads_and_says, 1 }, { "four_domains_at_most", four_domains_at_most, 1 },
+ 		{ "does_not_answer", does_not_answer, 6 }, { "only_when_asked", only_when_asked, 1 },
+ 		{ "answers_fill_the_memory", answers_fill_the_memory, 1 }, { "channel_described_wrong", channel_described_wrong, 4 },
+ 		{ "doorbell_in_the_last_word", doorbell_in_the_last_word, 1 }, { "read_back_fails", read_back_fails, 1 },
