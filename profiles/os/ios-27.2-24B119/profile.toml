@@ -1,0 +1,9 @@
+[os]
+product_version = "27.2"
+build = "24B119"
+arch = "arm64e"
+candidate = "iPhone19,7"
+identity_verified = false
+darwin_verified = false
+xnu_port = "12377.121.6"
+loader = "XNULOADER v3"

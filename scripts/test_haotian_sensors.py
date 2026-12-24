@@ -34,7 +34,12 @@ class Sensors(unittest.TestCase):
 
     def test_link(self):
         self.reg.unlink()
-        self.reg.symlink_to(self.src/'device')
+        try:
+            self.reg.symlink_to(self.src/'device')
+        except OSError as exc:
+            if getattr(exc, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink privilege unavailable; covered by Linux CI')
+            raise
         self.assertRaises(ValueError, stage, self.src, self.out)
 
 

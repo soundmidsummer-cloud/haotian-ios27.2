@@ -1,0 +1,6 @@
+[source]
+lock = "manifests/upstream.lock"
+dependencies = "upstream.lock"
+[reference]
+k90 = "manifests/k90.lock"
+history = "manifests/migration.lock"

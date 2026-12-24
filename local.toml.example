@@ -1,0 +1,5 @@
+[local]
+firmware = "private/fw"
+ipsw = "private/restore.ipsw"
+system = "private/SystemVersion.plist"
+kernel = "private/kernel.macho"

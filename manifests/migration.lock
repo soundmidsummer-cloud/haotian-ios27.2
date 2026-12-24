@@ -1,0 +1,41 @@
+{
+  "source": "https://github.com/soundmidsummer-cloud/haotian-hakios.git",
+  "branch": "haotian/dada-network",
+  "sha": "3a1cf607afc3fe6dedc0754f9638b381fc4186c1",
+  "refs": {
+    "refs/archive/heads/haotian/h153-integration": "85931968171a33ff4e89fe9046b0669935b717ce",
+    "refs/archive/heads/haotian/h158-metal-adb": "94399ccc67d0a8cd6ac87a8bd33db63d10885ad4",
+    "refs/archive/heads/haotian/h165-adb-ci": "836ee7a3105f7cca978a658b32e5c015d5742b91",
+    "refs/archive/heads/haotian/h167-power": "ffa58c8843080c6a35b8efb2941fd18a254c9b5e",
+    "refs/archive/heads/haotian/hwsched-h146": "4a961bace6a6789be2a7839ebaefd165b11b67bf",
+    "refs/archive/heads/main": "4a961bace6a6789be2a7839ebaefd165b11b67bf",
+    "refs/archive/local/haotian-dev": "e33f188b0715b19dd1eb4b17691a07e92607e21d",
+    "refs/archive/local/haotian/evidence-h83-h85": "151b693c37fd29396441548b1dfc39c2b9e41912",
+    "refs/archive/local/haotian/h153-integration": "85931968171a33ff4e89fe9046b0669935b717ce",
+    "refs/archive/local/haotian/h158-metal-adb": "d036b668f4d59c049b2d8f78448b7148a012aae7",
+    "refs/archive/local/haotian/h165-adb-ci": "836ee7a3105f7cca978a658b32e5c015d5742b91",
+    "refs/archive/local/haotian/h167-power": "ffa58c8843080c6a35b8efb2941fd18a254c9b5e",
+    "refs/archive/local/haotian/legacy-patches": "c20a11d7c97386dbccdadf7e639e66157c554483",
+    "refs/archive/local/haotian/phase1-shell-bringup": "2ceeb659f98de0e12fc5a8e422a8a02ceafcab6c",
+    "refs/archive/local/haotian/round-2026-11-28": "d0c2b0dfd5d570f31d723e439b82825786de4a7d",
+    "refs/archive/local/main": "4a961bace6a6789be2a7839ebaefd165b11b67bf",
+    "refs/remotes/legacy/haotian/dada-network": "3a1cf607afc3fe6dedc0754f9638b381fc4186c1",
+    "refs/remotes/legacy/haotian/dada-network-uim-als": "b4e3233ebf3cb70cc2dcddd34c6ba83436b9e77f",
+    "refs/remotes/legacy/haotian/evidence-h83-h85": "151b693c37fd29396441548b1dfc39c2b9e41912",
+    "refs/remotes/legacy/haotian/legacy-patches": "c20a11d7c97386dbccdadf7e639e66157c554483",
+    "refs/remotes/legacy/haotian/phase1-shell-bringup": "e889a394c843e1c0251a82bd65e1e234057fcbfc",
+    "refs/remotes/legacy/main": "4a961bace6a6789be2a7839ebaefd165b11b67bf"
+  },
+  "bundle_sha256": "446141e07b5c99eb77046f396402f3593aeaeac166a3c5b131c58358fca41a5b",
+  "ultra_structure_only": {
+    "url": "https://github.com/Chiron525/ios-27.2-on-xiaomi15ultra.git",
+    "sha256_commit": "2c940f8043ec34350c9d5ebba880fb47cab6e632787fec685e209bd414b366f2"
+  },
+  "protected": {
+    "board.dts": "fca0910cbe0a43b894c859a1867fac9c0dea74ea1fe1642cf131904b8dd6b564",
+    "soc.dtsi": "874c429c1f67d5c4c70fdf11d0f7d604cf7e7f3e67d0e54abeb7c9b5b726d7a0",
+    "device/xiaomi/haotian/usb.plist": "6ae6b69e05264988dbe0c44613bff53eefd5bdfdbe963cb89001552ad8d1f78b",
+    "uefi/build.sh": "8ed3561ec6d65222e4e138b2bbbe9c4c3201a372f37d8bb495f97ec195881a72",
+    "boot/xnuloader/build.sh": "96c9f68e0aace55cc8772b2d746bb410e8ca435ead827a81ce98815569faad88"
+  }
+}

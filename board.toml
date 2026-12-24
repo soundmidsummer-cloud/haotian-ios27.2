@@ -1,0 +1,14 @@
+[board]
+codename = "haotian"
+product = "Xiaomi 15 Pro"
+soc = "sm8750"
+arch = "arm64e"
+dts = "board.dts"
+soc_dtsi = "soc.dtsi"
+usb = "device/xiaomi/haotian/usb.plist"
+source = "3a1cf607afc3fe6dedc0754f9638b381fc4186c1"
+[boot]
+uefi = "uefi/module.json"
+loader = "boot/xnuloader/module.json"
+payload_base = 0xB9000000
+payload_max_size = 0x04000000

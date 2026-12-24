@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record and verify provenance of a packed boot.img (haotian-hakios).
+"""Record and verify provenance of a packed boot.img (haotian-ios27.2).
 
 Commands
 --------

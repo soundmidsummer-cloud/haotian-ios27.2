@@ -1,0 +1,9 @@
+[target]
+profile = "profiles/os/ios-27.2-24B119/profile.toml"
+status = "experimental"
+[baseline]
+userland = "23G90"
+xnu = "12377.121.6"
+[hardware]
+evidence = "docs/migration/feature-matrix.md"
+new_device_validation = false

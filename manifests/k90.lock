@@ -1,0 +1,38 @@
+{
+  "sources": [
+    {
+      "url": "https://github.com/iola1999/hackios-xnu-kernel.git",
+      "branch": "k90-port",
+      "sha": "671bebabf5bdb890cf2b1632554b4c0f33fb8327"
+    },
+    {
+      "url": "https://github.com/iola1999/hackios-mu-silicium.git",
+      "branch": "k90-port",
+      "sha": "90721af9041bcf8683d12583cc12ba4e4658a48b"
+    },
+    {
+      "url": "https://github.com/iola1999/hackios-redmi-k90-annibale.git",
+      "branch": "main",
+      "sha": "d04471239083ead4b881995f3273732c1720bea5"
+    }
+  ],
+  "adopted": [
+    "adreno8_wire_private.h GMU validation",
+    "adreno8_zap.c segment overlap",
+    "xnuloader/mkpayload.py entry checks"
+  ],
+  "excluded": {
+    "1107": "WCN7850 is not the 110e radio",
+    "annibalePkg": "Different memory map, BDS, firmware and panel",
+    "power": "Board rails and limits need independent validation",
+    "xnu26/patches/series": "Different layout, see k90-reference-diff.md"
+  },
+  "loader_tags": {
+    "loader-v16": "b85f691fc548980222919dee67eafbc325cb99da",
+    "loader-v17": "33dcffa431c0af815b239a11bc3660890c765f7c"
+  },
+  "metal_build_pins": {
+    "kernel": "c8102945b3dde58a0210a275eac86b1642b3060b",
+    "userland": "3b33f37545ece83102a58a774d26643a8dde10ba"
+  }
+}

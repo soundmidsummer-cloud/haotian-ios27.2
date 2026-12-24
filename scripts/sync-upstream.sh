@@ -46,6 +46,7 @@ rc=0
 for sec in $(grep -oE '^\[[^]]+\]' "$LOCK" | tr -d '[]'); do
 	repo=$(entry "$sec" repo); ref=$(entry "$sec" ref); sha=$(entry "$sec" sha); role=$(entry "$sec" role)
 	[ -n "$repo" ] || continue
+	[ "$role" != reference ] || continue
 	name=${sec#reference.}
 	dir="$DEST/$name"
 
