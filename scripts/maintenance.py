@@ -213,6 +213,7 @@ def main():
         for script in ("scripts/test_haotian_sensors.py", "scripts/test-desktop.py",
                        "scripts/ci-test-artifact.py", "tools/phase8/test_audit.py", "tests/test_port.py"):
             subprocess.run([sys.executable, script], check=True)
+        subprocess.run([sys.executable, 'scripts/uefi-observe.py', '--selftest'], check=True)
         if args.directory:
             subprocess.run(["bash", "scripts/verify-build-gates.sh", "--built", str(args.directory)], check=True)
     elif args.task == "migration-check":
