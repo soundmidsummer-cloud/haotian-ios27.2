@@ -1,0 +1,147 @@
+# Every push: apply kernel and bootloader patches cleanly, validate the phone's device package
+# against the kernel's board/SoC schema, verify xnu-opencore + OpenDuet, check the boot-chain interface
+# (OpenDuet UEFI -> XNULoader -> XNU), and lint scripts.
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: read
+
+env:
+  KERNEL_REPOSITORY: oosexgang/hakios-xnu-kernel
+  KERNEL_SHA: f6255b626910bede2f147b91f763af359119fd9f
+  BOOTLOADER_REPOSITORY: oosexgang/xnu-opencore
+  BOOTLOADER_SHA: 4a434f86b9c651ad4da0dcd67a363463f96af5a2
+  UEFI_REPOSITORY: oosexgang/xnu-uefi
+  UEFI_SHA: 34f62f9b00028eab92c50f7224890354f31160e0
+
+jobs:
+  package-and-patches:
+    name: patches, device package, OpenDuet & scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: phone
+
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.KERNEL_REPOSITORY }}
+          ref: ${{ env.KERNEL_SHA }}
+          path: phone/upstream/kernel
+
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.BOOTLOADER_REPOSITORY }}
+          ref: ${{ env.BOOTLOADER_SHA }}
+          path: phone/upstream/bootloader
+
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ env.UEFI_REPOSITORY }}
+          ref: ${{ env.UEFI_SHA }}
+          path: phone/upstream/uefi
+
+      - name: Install host check tools (clang, lld, shellcheck)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld llvm shellcheck
+
+      - name: Sequential patch series check & apply
+        working-directory: phone
+        run: |
+          bash scripts/apply-patches.sh --check
+          bash scripts/apply-patches.sh
+
+      - name: Provenance, firmware manifest and protected files
+        working-directory: phone
+        run: |
+          python3 scripts/maintenance.py migration-check
+          python3 scripts/maintenance.py firmware-check
+          python3 scripts/maintenance.py patch-audit
+          python3 scripts/verify_os.py
+      - name: Host regression tests with production GPU parsers
+        working-directory: phone
+        run: |
+          python3 scripts/maintenance.py verify-build
+          python3 upstream/kernel/workbench/boards_test.py
+          python3 upstream/kernel/workbench/mkboot_test.py
+      - name: Static build-integrity gates (patch series, build list, CI triggers, boot-args)
+        working-directory: phone
+        run: bash scripts/verify-build-gates.sh --static
+
+      - name: Boot-chain interface contract tests (OpenDuet UEFI -> XNULoader -> XNU -> Darwin)
+        working-directory: phone
+        run: python3 scripts/test-boot-interface.py --repo . --uefi-upstream upstream/uefi
+
+      - name: pack_boot_payload.py selftest (unified payload + SHA256 + tamper negative)
+        working-directory: phone
+        run: python3 scripts/pack_boot_payload.py --selftest
+
+      - name: pack_record.py selftest (boot.img build record + verifier)
+        working-directory: phone
+        run: python3 scripts/pack_record.py selftest
+
+      - name: cache_archive.py selftest (HTCACHE1 cache-dump archive)
+        working-directory: phone
+        run: python3 scripts/cache_archive.py selftest
+
+      - name: OpenDuet USB gadget & protocol host selftest (opencore-0008)
+        working-directory: phone
+        run: bash scripts/test-duet-usb.sh
+
+      - name: OpenDuet USB hardware/repeater host selftest (opencore-0008, H-147)
+        working-directory: phone
+        run: bash scripts/test-duet-usb-hw.sh
+
+      - name: Lint port scripts
+        working-directory: phone
+        run: shellcheck -S warning scripts/*.sh tools/*.sh
+
+      - name: Bring the haotian package in and run kernel board checks
+        working-directory: phone
+        run: |
+          mkdir -p work/pkg/haotian
+          cp board.dts soc.dtsi README.md work/pkg/haotian/
+          python3 upstream/kernel/tools/device.py add --from "$PWD/work/pkg"
+          python3 upstream/kernel/tools/boards.py check
+          python3 upstream/kernel/tools/boards.py status haotian
+          python3 upstream/kernel/tools/boards.py gen --out build/boards && ls -l build/boards
+
+      - name: Build loader.efi via boot/xnuloader and verify PAYLOAD_BASE=0xB9000000
+        working-directory: phone
+        run: |
+          bash boot/xnuloader/build.sh --kernel "$PWD/upstream/kernel" --out "$RUNNER_TEMP/xnuloader-out"
+          llvm-objdump -d "$RUNNER_TEMP/xnuloader-out/loader.efi" > /tmp/loader.dis
+          grep -q 'movk.*0xb900' /tmp/loader.dis
+          python3 scripts/test-boot-interface.py --repo . --artifacts "$RUNNER_TEMP/xnuloader-out" \
+            --json "$RUNNER_TEMP/xnuloader-out/boot-interface.json"
+
+      - name: Verify patched xnu-opencore and OpenDuet (-Werror)
+        working-directory: phone/upstream/bootloader
+        run: |
+          python3 -m compileall -q Library Platform Utilities
+          python3 -m Platform.OpenCore devices | grep -q 'haotian'
+          python3 Utilities/ocvalidate/ocvalidate.py Docs/Sample.plist
+          python3 -c "from pathlib import Path; from Library import OcDuetLib; p = OcDuetLib.build(Path('/tmp/OpenDuet.bin')); assert p.stat().st_size > 0 and not OcDuetLib.warnings, OcDuetLib.warnings"
+
+  pins:
+    name: upstream commits vs upstream.lock
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compare upstream.lock against remotes
+        run: |
+          python3 scripts/maintenance.py upstream-diff
+          python3 scripts/maintenance.py k90-diff
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-comparison
+          path: docs/migration/*sync-report.md

@@ -96,7 +96,7 @@ for pat in "'board.dts'" "'soc.dtsi'" "'upstream.lock'" "'patches/*.patch'" "'to
            "'scripts/build_manifest.py'" "'scripts/verify-build-gates.sh'" "'scripts/apply-patches.sh'" \
            "'scripts/test-boot-interface.py'" "'scripts/qemu_boot_test.py'" "'scripts/pack_boot_payload.py'" \
            "'scripts/make_qemu_chain_image.py'" "'boot/**'" "'uefi/build.sh'" "'uefi/module.json'" \
-           "'uefi/patches/**'" "'README.md'" "'patches/gpu2/*.patch'"; do
+           "'uefi/patches/**'" "'manifests/queue.json'" "'patches/gpu2/*.patch'"; do
 	if LC_ALL=C grep -q -F -- "$pat" "$WF"; then ok "kernel-macos.yml path trigger $pat"; else fail "kernel-macos.yml path trigger missing $pat"; fi
 done
 for lit in 'HakiosAudio' 'HakiosAudio.plist' 'libhakios26.dylib' 'libhakios-brightness.dylib' 'libhakios-cellular.dylib' 'tools/inject_cellular.m' 'libhakios-sms.dylib' 'libhakios-calls.dylib' 'tools/inject_sms.m' 'tools/inject_calls.m' 'mkxpc' \
