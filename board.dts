@@ -19,7 +19,7 @@
 	features = "buttons-pmic", "cpufreq-scmi", "touch-synaptics", "bluetooth-wcn-uart";
 
 	// The panel: qcom,mdss_dsi_o2_42_02_0a_dsc_cmd -- the one Android binds
-	// (/proc/cmdline: msm_drm.dsi_display0=qcom,mdss_dsi_o2_42_02_0a_dsc_cmd; cell id AV154BK03TBJ9).
+	// (/proc/cmdline: msm_drm.dsi_display0=qcom,mdss_dsi_o2_42_02_0a_dsc_cmd).
 	// 1440x3200, 30 bpp, DCS brightness 15..0x3fff, restore 614.
 	//
 	// Verified on hardware (H-65, H-110): DSI controller 2.9 at 0xae94000 accepts MIPI DCS 0x51 (2-byte

@@ -4,7 +4,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-deny = re.compile(r"(?i)(?:^|/)(?:\.env|private|logs|kernelcache[^/]*|BuildManifest\.plist|SystemVersion\.plist)(?:/|$)|\.(?:bin|mbn|tlv|elf|ipsw|im4[p|m]|ipa|img|dtbo?|dmg|apfs|zip|o|a|dylib|macho|efi|fd|fw|key|pem|p12|log|pcap|pyc|jpg|exe|dll)$")
+deny = re.compile(r"(?i)(?:^|/)(?:\.env|private|logs|kernelcache[^/]*|BuildManifest\.plist|SystemVersion\.plist)(?:/|$)|\.(?:bin|mbn|tlv|elf|ipsw|im4[pm]|ipa|img|dtbo?|dmg|apfs|zip|o|a|dylib|macho|efi|fd|fw|key|pem|p12|log|pcap|pyc|jpg|exe|dll)$")
+# Inherited display comment removed from HEAD. Always block it for new trees.
+panel = re.compile(rb"(?i)\b(?:panel_cell_id|cell id)[ :=]+[a-z0-9]{9,}")
 patterns = [
     rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
     rb"\b(?:gh[pousr]_[a-zA-Z0-9]{28,}|github_pat_[a-zA-Z0-9_]{30,})",
@@ -17,6 +19,8 @@ rules = [re.compile(p) for p in patterns]
 bad = set()
 paths = {}
 history = "--history" in sys.argv
+if history:
+    subprocess.run([sys.executable, str(Path(__file__).resolve())], check=True)
 if history:
     listing = subprocess.check_output(["git", "rev-list", "--objects", "HEAD"]).decode().splitlines()
     for line in listing:
@@ -45,6 +49,11 @@ for oid, name in paths.items():
                 and blob.startswith(b"\x89PNG")):
             bad.add(name)
         continue
+    if panel.search(blob):
+        if history and oid == "3997b5b2bc42d1b7834ebc434c748636bcc3d6de":
+            print("Historical panel metadata in the original board.dts blob. See docs/migration/licenses.md")
+        else:
+            bad.add(name + " panel metadata")
     for index, rule in enumerate(rules):
         if rule.search(blob):
             bad.add(name + " rule " + str(index + 1))
