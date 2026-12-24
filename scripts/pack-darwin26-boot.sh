@@ -16,7 +16,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 REPO="soundmidsummer-cloud/haotian-ios27.2"
-BRANCH=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "haotian/phase1-shell-bringup")
+BRANCH=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "main")
 
 RUN_ID=""
 ARTIFACT_DIR=""
@@ -241,6 +241,11 @@ while [ $# -gt 0 ]; do
 		*) echo "pack-darwin26-boot.sh: unknown option: $1" >&2; usage >&2; exit 2 ;;
 	esac
 done
+
+if [ "$IOS_VERSION" != 26.6.2 ] || [ "$IOS_BUILD" != 23G90 ]; then
+    echo 'This archive uses the 23G90 userland. Refusing to relabel it as another release.' >&2
+    exit 2
+fi
 
 if [ -n "$CELLULAR" ]; then
 	if [[ "$EXTRA_ARGS" =~ (^|[[:space:]])modem_sm8750(_noipa)?= ]]; then

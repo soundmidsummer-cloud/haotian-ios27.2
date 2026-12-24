@@ -8,3 +8,19 @@ bt brhperinv20.bin - -
 bt tmel_peach_20.elf - -
 bt brhbtfw20.tlv - -
 bt brhbtnv20.bin - -
+# Other groups are local inventory by basename. Runtime paths remain in the drivers.
+wifi amss20.bin - -
+wifi phy_ucode20.elf - -
+wifi aux_ucode20.elf - -
+wifi bd_o2.elf - -
+wifi regdb_xiaomi.bin - -
+wifi_trace qdss_trace_config_v2.cfg - -
+audio adsp.mdt - -
+audio adsp_dtb.mdt - -
+modem modem.mdt - -
+modem modem_dtb.mdt - -
+modem ipa_fws.mdt - -
+# Also keep matching split segments and board calibration private.
+apple DeviceTree.v64sap.im4p 69584 5b11043eb67e6eb40869b3c5d61340d4b2414936b322386dc11673ecac476b1f
+apple SystemVersion.plist 490 99efb3418ec2ece8c5501bcd27dd5808f53539abb71be7fd6399630e7272caba
+apple BuildManifest.plist 3338104 0334b9eaa90fc2486186b7c2c329d62bebdb6a9d398f62837fc719fe4f576631

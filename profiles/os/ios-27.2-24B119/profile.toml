@@ -2,8 +2,20 @@
 product_version = "27.2"
 build = "24B119"
 arch = "arm64e"
-candidate = "iPhone19,7"
-identity_verified = false
-darwin_verified = false
+model = "iPhone19,7"
+identity_verified = true
+darwin_verified = true
 xnu_port = "12377.121.6"
 loader = "XNULOADER v3"
+device_class = "v64sap"
+darwin = "27.2.0"
+apple_xnu = "13432.42.3~28"
+kernel_member = "kernelcache.release.v6x-pandia"
+abi_compatible = "unverified"
+[sha256]
+manifest = "0334b9eaa90fc2486186b7c2c329d62bebdb6a9d398f62837fc719fe4f576631"
+system = "99efb3418ec2ece8c5501bcd27dd5808f53539abb71be7fd6399630e7272caba"
+restore = "7af9d1924f28ca4a92f7a58f7f7ebeecf4c2e3aebc3d95d8207d33862931cecd"
+tree = "5b11043eb67e6eb40869b3c5d61340d4b2414936b322386dc11673ecac476b1f"
+kernelcache = "0777eb09112ea0c603da30195dd880594fc43c437a9c197966ba4894a17439aa"
+macho = "1aaf47dbc73650e3f9d967b3faf3a3d2c6cc880fe15fcf0296769963423ce59e"
