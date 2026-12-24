@@ -64,6 +64,22 @@ class KernelArtifact(unittest.TestCase):
             self.files[stem + ".build.json"] = json.dumps({
                 "module": role, "output": {"file": name, "sha256": digest}}).encode()
 
+    def test_arm64e_evidence(self):
+        doc = {"schema": "hakios.qemu-boot-test/1", "arch": "arm64e", "label": "uefi-module",
+               "passed": True, "timed_out": False, "stages": dict.fromkeys(
+                   "openduet_started openduet_mmu_payload openduet_loader_loaded xnuloader_started "
+                   "xnuloader_platform xnuloader_jump xnu_darwin_shell".split(), True),
+               "assertions": dict.fromkeys("no_panic no_errno_13 loader_pac_roundtrip "
+                                           "loader_pac_keymem pac_check_twice".split(), True)}
+        check = fetch["check_boot_report"]
+        check(doc, "uefi-module", "arm64e")
+        with self.assertRaisesRegex(ValueError, "QEMU"):
+            check(doc, "stable-opendu", "arm64e")
+        for key in ("stages", "assertions"):
+            for marker in doc[key]:
+                with self.subTest(marker=marker), self.assertRaisesRegex(ValueError, "QEMU"):
+                    check({**doc, key: {**doc[key], marker: False}}, "uefi-module", "arm64e")
+
     def test_four_job_layout(self):
         self.split()
         self.check()

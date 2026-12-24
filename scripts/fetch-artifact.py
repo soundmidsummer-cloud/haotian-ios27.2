@@ -141,6 +141,8 @@ def verify_zip(path, digest, run, sha, arch, legacy, dest):
         file = dest / name
         require(file.stat().st_size == expected["bytes"] and sha256(file) == expected["sha256"],
                 f"content mismatch: {name}")
+    if legacy:
+        current_build(dest, hashes, run, arch)
     prefixes = ["", "darwin26-arm64e/"]
     if split and not legacy:
         prefixes.append("boot-payload/")
@@ -171,12 +173,58 @@ def verify_zip(path, digest, run, sha, arch, legacy, dest):
         require(expected <= verified, f"incomplete {prefix}SHA256SUMS")
 
 
+def check_boot_report(doc, label, arch):
+    stages = ("openduet_started", "openduet_mmu_payload", "openduet_loader_loaded",
+              "xnuloader_started", "xnuloader_platform", "xnuloader_jump", "xnu_darwin_shell")
+    checks = ["no_panic", "no_errno_13"]
+    if arch == "arm64e":
+        checks.extend(["loader_pac_roundtrip", "loader_pac_keymem", "pac_check_twice"])
+    require(doc["schema"] == "hakios.qemu-boot-test/1" and doc["label"] == label
+            and doc["passed"] is True and doc["timed_out"] is False and doc["arch"] == arch
+            and all(doc["stages"].get(k) is True for k in stages)
+            and all(doc["assertions"].get(k) is True for k in checks), "incomplete QEMU evidence")
+
+
+def current_build(dest, hashes, run, arch):
+    def read(name):
+        return json.loads((dest / name).read_text(encoding="utf-8"))
+
+    archive = f"haotian-boot-payload-{arch}.tar.gz"
+    required = {n for n in SPLIT if not n.startswith(("adb-loader/", "logs/"))}
+    require((required | {archive, archive + ".sha256", "uefi.sha256", "uefi.build.json"})
+            <= hashes.keys(), "missing boot-chain artifacts")
+    for name, sidecar in [(archive, archive + ".sha256"), ("loader.efi", "loader.sha256"),
+                          ("OpenDuet.fd", "uefi.sha256")]:
+        require((dest / sidecar).read_text("ascii").strip() == hashes[name]["sha256"] + "  " + name,
+                "bad checksum file: " + sidecar)
+    for source, payload in (("OpenDuet.fd", "uefi/OpenDuet.fd"), ("loader.efi", "xnuloader/loader.efi"),
+                            ("OpenDuet.bin", "uefi/OpenDuet-stable.bin"), ("root.img", "darwin/root.img"),
+                            ("mach.development.bcm2837", "xnu/mach.development.bcm2837")):
+        require(hashes[source] == hashes["boot-payload/" + payload], "boot component mismatch: " + source)
+    manifest = read("boot-payload/MANIFEST.json")
+    loader = read("loader.build.json")
+    require(manifest["ci"]["run_id"] == str(run) and manifest["arch"] == arch and
+            loader["module"] == "xnuloader" and loader["board"]["name"] == "haotian" and
+            loader["output"]["sha256"] == hashes["loader.efi"]["sha256"], "bad boot provenance")
+    interface = read("boot-interface.json")
+    require(interface["strict"] is True and interface["total"] == interface["passed"] > 0 and
+            interface["failed"] == 0, "boot interface failed")
+    for suffix, label in (("stable", "stable-opendu"), ("uefi", "uefi-module")):
+        check_boot_report(read(f"qemu-boot-{suffix}.json"), label, arch)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("pack_boot_payload.py")),
+                    "--verify", str(dest / "boot-payload")], check=True)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--run", required=True, type=int)
     cli.add_argument("--sha", required=True, help="full 40-character commit SHA")
     cli.add_argument("--arch", choices=("arm64e", "arm64"), default="arm64e")
-    cli.add_argument("--legacy", action="store_true", help="old pre-architecture artifact names")
+    layouts = cli.add_mutually_exclusive_group()
+    layouts.add_argument("--historic-split", dest="legacy", action="store_false",
+                         help="arch-labelled historical workflow with embedded ADB loader")
+    layouts.add_argument("--legacy", action="store_true", help=argparse.SUPPRESS)
+    cli.set_defaults(legacy=True)
     cli.add_argument("--zip", type=Path, help="verify an existing ZIP against GitHub metadata")
     cli.add_argument("--digest", help="with --zip, trust this known SHA256 and skip network access")
     cli.add_argument("--verify-only", action="store_true", help="check without installing files")
