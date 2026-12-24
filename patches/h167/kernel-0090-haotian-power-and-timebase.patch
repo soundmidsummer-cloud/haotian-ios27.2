@@ -1,0 +1,183 @@
+diff --git a/kernel/patches/0002-platform-arm64.patch b/kernel/patches/0002-platform-arm64.patch
+--- a/kernel/patches/0002-platform-arm64.patch
++++ b/kernel/patches/0002-platform-arm64.patch
+@@ -958,7 +958,7 @@
+ diff --git a/osfmk/arm64/locore.s b/osfmk/arm64/locore.s
+ --- a/osfmk/arm64/locore.s
+ +++ b/osfmk/arm64/locore.s
+-@@ -980,6 +980,133 @@ el1_sp1_serror_vector_long:
++@@ -980,6 +980,137 @@ el1_sp1_serror_vector_long:
+  .endmacro
+  
+  el0_synchronous_vector_64_long:
+@@ -1076,6 +1076,10 @@
+ +Lhakios_tb_done:
+ +	adrp	x3, EXT(hakios_tb_emulated)@page
+ +	add		x3, x3, EXT(hakios_tb_emulated)@pageoff
+++	mrs		x1, MPIDR_EL1
+++	eor		x1, x1, x1, lsr #5		// haotian Aff2[0] into bit 11, Aff1[2:0] at 10:8
+++	ubfx	x1, x1, #8, #4			// always bounded to the 16 cache lines below
+++	add		x3, x3, x1, lsl #7
+ +	ldr		x1, [x3]
+ +	add		x1, x1, #1
+ +	str		x1, [x3]
+@@ -1092,7 +1096,7 @@
+  	EL0_64_VECTOR	sync
+  	EL0_64_VECTOR_SWITCH_TO_KERN_STACK
+  	adrp	x1, EXT(fleh_synchronous)@page			// Load address for fleh
+-@@ -1061,15 +1188,48 @@ check_ktrr_sctlr_trap:
++@@ -1061,15 +1192,48 @@ check_ktrr_sctlr_trap:
+  	.text
+  	.align 2
+  fleh_dispatch64:
+@@ -1142,7 +1146,7 @@
+  	cmp		x23, #(PSR64_MODE_EL0)
+  	bne		1f
+  
+-@@ -1949,6 +2109,21 @@ Lskip_el0_eret_mapping:
++@@ -1949,6 +2113,21 @@ Lskip_el0_eret_mapping:
+  #endif /* !__ARM_KERNEL_PROTECT__ */
+  
+  Lexception_return_restore_registers:
+@@ -1311,7 +1315,7 @@
+ + * to the tick.  hakios_tb_emulated counts those answers (approximately: no atomics in the vector).
+ + */
+ +extern bool hakios_timebase_24;
+-+uint64_t hakios_tb_emulated;
+++uint64_t hakios_tb_emulated[16][16] __attribute__((aligned(128)));
+ +
+ +static inline uint64_t
+ +hakios_timebase(uint64_t hw)
+diff --git a/drivers/board/cpufreq.c b/drivers/board/cpufreq.c
+--- a/drivers/board/cpufreq.c
++++ b/drivers/board/cpufreq.c
+@@ -729,9 +729,12 @@
+ 				memset(gov[d].looks_at, 0, sizeof(gov[d].looks_at));
+ 			}
+ 			/* (and how often programs read the timer themselves: each one a trap to the EL0 vector's 24 MHz answer, locore.s) */
+-			extern uint64_t hakios_tb_emulated;
++			extern uint64_t hakios_tb_emulated[16][16];
+ 			static uint64_t tb_said;
+-			uint64_t tb_now = hakios_tb_emulated, tb_ns;
++			uint64_t tb_now = 0, tb_ns;
++			for (unsigned bucket = 0; bucket < 16; bucket++) {
++				tb_now += __atomic_load_n(&hakios_tb_emulated[bucket][0], __ATOMIC_RELAXED);
++			}
+ 
+ 			absolutetime_to_nanoseconds(now - said, &tb_ns);
+ 			hakios_tl("tl: k %u looks (%u while the interface moved), %u times the small cores taken, %u times parked again, %s now;%s; "
+diff --git a/drivers/board/scmi_perf.c b/drivers/board/scmi_perf.c
+--- a/drivers/board/scmi_perf.c
++++ b/drivers/board/scmi_perf.c
+@@ -462,6 +462,27 @@
+ 	}
+ }
+ 
++extern uint32_t hakios_fb_swaps_shown(void);
++extern void hakios_tl(const char *format, ...) __printflike(1, 2);
++extern uint64_t hakios_tb_emulated[16][16];
++extern bool hakios_timebase_24;
++
++/* Experimental ceilings in firmware level indices, always subordinate to thermal.
++ * Leave interactive requests alone after startup. Never treat a screen with no
++ * successful swap yet as idle. A swap or touch immediately ends quiet mode. */
++static uint32_t
++haotian_limit(uint32_t want, uint32_t lo, uint32_t hi, uint32_t cap,
++    unsigned domain, bool startup, bool quiet)
++{
++	uint32_t span = hi - lo;
++	if (startup) {
++		cap = MIN(cap, lo + span * 4u / 5u);
++	} else if (quiet) {
++		cap = MIN(cap, lo + span * (domain == 1u ? 40u : 45u) / 100u);
++	}
++	return MIN(want, cap);
++}
++
+ static void
+ scmi_gov_thread(__unused void *arg, __unused wait_result_t wr)
+ {
+@@ -473,6 +494,13 @@
+ 	uint64_t then = mach_absolute_time(), report_at = then, touch_boost_abs = 0;
+ 	uint32_t light_ticks[SCMI_DOMAINS_MAX] = { 0 };
+ 	uint32_t changes = 0;
++	uint32_t power = 0, last_swap = 0;
++	uint64_t started = then, last_motion = then, startup_span, quiet_span, sample_at = then;
++	uint64_t busy_ticks[SCMI_GOV_MAX_CPUS] = { 0 };
++	uint64_t previous_traps = 0, previous_prime = 0;
++	(void)PE_parse_boot_argn("ht_power", &power, sizeof(power));
++	nanoseconds_to_absolutetime(60ULL * NSEC_PER_SEC, &startup_span);
++	nanoseconds_to_absolutetime(2ULL * NSEC_PER_SEC, &quiet_span);
+ 
+ 	/*
+ 	 * Map each logical CPU to its real SCMI performance domain (0 = small/efficiency cluster,
+@@ -540,6 +568,9 @@
+ 			didle = (idle_now >= idle_prev[c]) ? (idle_now - idle_prev[c]) : 0ULL;
+ 			idle_prev[c] = idle_now;
+ 			dbusy = (didle < span) ? (span - didle) : 0ULL;
++			if (power) {
++				busy_ticks[c] += dbusy;
++			}
+ 			permille = (uint32_t)((dbusy * 1000ULL) / span);
+ 			if (permille > busy_max[dom]) {
+ 				busy_max[dom] = permille;
+@@ -548,6 +579,49 @@
+ 
+ 		uint64_t touched = hakios_touch_last;
+ 		bool touch_active = (touched != 0 && now >= touched && (now - touched) < touch_boost_abs);
++
++		bool startup = now - started < startup_span;
++		bool quiet = false;
++		if (power) {
++			uint32_t swaps = hakios_fb_swaps_shown();
++			if (swaps != last_swap || touch_active || startup) {
++				last_motion = now;
++			}
++			last_swap = swaps;
++			quiet = swaps != 0 && now - last_motion >= quiet_span;
++			uint64_t ns;
++			absolutetime_to_nanoseconds(now - sample_at, &ns);
++			if (ns >= 10ULL * NSEC_PER_SEC) {
++				uint64_t traps = 0, prime = 0;
++				uint32_t util[2] = { 0 }, counts[2] = { 0 };
++				for (unsigned b = 0; b < 16; b++) {
++					uint64_t n = __atomic_load_n(&hakios_tb_emulated[b][0], __ATOMIC_RELAXED);
++					traps += n;
++					if (b == 8 || b == 9) {
++						prime += n;
++					}
++				}
++				for (unsigned c = 0; c < ncpus; c++) {
++					unsigned dom = cpu_dom[c];
++					if (dom < 2) {
++						util[dom] += (uint32_t)(busy_ticks[c] * 1000ULL / (now - sample_at));
++						counts[dom]++;
++					}
++					busy_ticks[c] = 0;
++				}
++				/* First vector count includes pre-governor time. Skip this partial window. */
++				if (sample_at != started) {
++					uint64_t ms = ns / NSEC_PER_MSEC;
++					hakios_tl("ht-power: tb24=%u boot=%u quiet=%u mean_permille=%u,%u prime_traps=%llu/s timer reads trapped: %llu/s\n",
++					    (unsigned)hakios_timebase_24, (unsigned)startup, (unsigned)quiet,
++					    counts[0] ? util[0] / counts[0] : 0u, counts[1] ? util[1] / counts[1] : 0u,
++					    (prime - previous_prime) * 1000ULL / ms, (traps - previous_traps) * 1000ULL / ms);
++				}
++				previous_traps = traps;
++				previous_prime = prime;
++				sample_at = now;
++			}
++		}
+ 
+ 		for (unsigned d = 0; d < scmi_handed; d++) {
+ 			uint32_t lo = scmi_min[d];
+@@ -587,6 +661,9 @@
+ 				if (want < boost) {
+ 					want = boost;
+ 				}
++			}
++			if (power == 1 && d < 2) {
++				want = haotian_limit(want, lo, hi, cap, d, startup, quiet);
+ 			}
+ 			if (want > cap) {
+ 				want = cap;

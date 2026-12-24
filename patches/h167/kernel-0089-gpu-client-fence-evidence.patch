@@ -1,0 +1,44 @@
+diff --git a/drivers/iokit/BoardGPU.cpp b/drivers/iokit/BoardGPU.cpp
+--- a/drivers/iokit/BoardGPU.cpp
++++ b/drivers/iokit/BoardGPU.cpp
+@@ -297,6 +297,11 @@
+ /* K90 g1a: only declare the core hung after 10 s with no completed fence, not on a single 1 s wait. */
+ static uint64_t gGPUStallSince;
+ 
++/* Opt-in boot trace, serialized by gGPULock. Bounded even with client churn.
++ * Observe successful waits only; never poll the GPU just for tracing. */
++static TUNABLE(uint32_t, gGPUEvidence, "gpu_evidence", 0);
++static uint32_t gGPUSamples[64], gGPUSampleCount;
++
+ /* Wait for the 3D core to be done with submission `fence`; with the lock held, which is let go of while waiting. */
+ static bool
+ gpuWait(uint32_t fence, uint64_t milliseconds)
+@@ -307,6 +312,14 @@
+ 	for (uint32_t iter = 0;; iter++) {
+ 		uint32_t irqSeen = hakios_gpu_irq_count();
+ 		if (hakios_gpu_done(fence)) {
++			if (gGPUEvidence && fence) {
++				for (uint32_t i = 0; i < gGPUSampleCount; i++) {
++					if (gGPUSamples[i] == fence) {
++						gGPUSamples[i] = 0;
++						hakios_tl("HakiosGPU: sample done index=%u fence=%u\n", i, fence);
++					}
++				}
++			}
+ 			gGPUStallSince = 0;
+ 			if (iter != 0) {
+ 				gGPUStat.waits++;
+@@ -2170,6 +2183,13 @@
+ 		fLastFence = published;
+ 		fLastFenceByPrio[submitPrio == 0 ? 0 : 1] = published;
+ 	}
++	if (gGPUEvidence && request->fence && count && fSubmits < 2 &&
++	    gGPUSampleCount < sizeof(gGPUSamples) / sizeof(gGPUSamples[0])) {
++		uint32_t sample = gGPUSampleCount++;
++		gGPUSamples[sample] = request->fence;
++		hakios_tl("HakiosGPU: sample submit index=%u pid=%d client=%s prio=%u fence=%u ibs=%u\n",
++		    sample, fPid, fName, submitPrio, request->fence, count);
++	}
+ 	if (gpu_log && request->fence != 0) {
+ 		/* "tl: Q FENCE at US: N buffers, B of 4 MB or more, W words of commands": what was given (tl: q: what it took) */
+ 		uint32_t big = 0, all_words = 0;

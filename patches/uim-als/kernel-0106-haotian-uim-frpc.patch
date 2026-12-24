@@ -1,0 +1,328 @@
+diff --git a/drivers/board/adsp_sm8750.c b/drivers/board/adsp_sm8750.c
+index 73e88ea..ca04bf7 100644
+--- a/drivers/board/adsp_sm8750.c
++++ b/drivers/board/adsp_sm8750.c
+@@ -1378,7 +1378,20 @@ static const struct hakios_qrtr_ops a8750_qrtr_ops = {
+ 
+ static const struct hakios_qrtr_ops *a8750_alt_qrtr_get(void) { return a8750_ch[A8750_CH_IPCRTR].open ? &a8750_qrtr_ops : NULL; }
+ static bool a8750_alt_frpc_open(void) { return adsp_hw_up && a8750_ch[A8750_CH_FRPC].open; }
+-static int a8750_alt_frpc_send(const void *msg, uint32_t len) { return a8750_ch_send(A8750_CH_FRPC, msg, len); }
++static int
++a8750_alt_frpc_send(const void *msg, uint32_t len)
++{
++	/* GLINK OPEN may precede the first remote RX intent. EAGAIN means
++	 * nothing was queued. Never replay a submitted RPC. */
++	int err;
++	for (unsigned i = 0; i < 100; i++) {
++		err = a8750_ch_send(A8750_CH_FRPC, msg, len);
++		if (err != EAGAIN) return err;
++		sleep_us(5000);
++	}
++	say("FastRPC: no remote RX intent for %u bytes after bounded wait\n", len);
++	return EAGAIN;
++}
+ 
+ static void
+ a8750_battmgr_input(const uint8_t *data, uint32_t len)
+diff --git a/drivers/board/backlight.c b/drivers/board/backlight.c
+index 2d9e854..9d75bb3 100644
+--- a/drivers/board/backlight.c
++++ b/drivers/board/backlight.c
+@@ -184,6 +184,7 @@ bl_choose(void)
+ /* ---- state ------------------------------------------------------------------------------------- */
+ 
+ static volatile uint32_t user_level = 600;      /* the slider */
++static volatile uint32_t auto_pending;
+ static volatile uint32_t automatic;             /* automatic brightness */
+ static volatile uint32_t power = 1;             /* the display: 0 off, 1 on, 2 dimmed (hw.backlight.power) */
+ static volatile uint32_t thermal_cap = BL_LEVEL_MAX;    /* the most the panel may show while the phone is hot */
+@@ -656,6 +657,11 @@ hakios_als_report(uint32_t millilux, const char *source)
+ {
+ 	ambient_mlx = millilux;
+ 	ambient_source = source;
++	if (auto_pending) {
++		auto_pending = 0;
++		automatic = 1;
++		say("backlight: automatic enabled on first ALS sample (%u mlx)\n", millilux);
++	}
+ 	if (automatic) {
+ 		bl_poke();
+ 	}
+@@ -684,6 +690,7 @@ sysctl_level SYSCTL_HANDLER_ARGS
+ 			auto_offset = (int32_t)value - (int32_t)bl_auto_level(ambient_mlx);
+ 		}
+ 	} else if (arg1 == &automatic) {
++		auto_pending = 0;
+ 		value = value != 0;
+ 		if (value != automatic) {
+ 			auto_offset = 0;
+@@ -743,7 +750,8 @@ hakios_backlight_init(void)
+ 		user_level = value > BL_LEVEL_MAX ? BL_LEVEL_MAX : value;
+ 	}
+ 	if (PE_parse_boot_argn("bl_auto", &value, sizeof(value))) {
+-		automatic = value != 0;
++		auto_pending = value == 2;
++		automatic = value != 0 && !auto_pending;
+ 	}
+ 	if (PE_parse_boot_argn("bl_floor", &value, sizeof(value))) {
+ 		soft_floor = value > 256 ? 256 : value;
+diff --git a/drivers/board/fastrpc.c b/drivers/board/fastrpc.c
+index 6df55c9..4c801a9 100644
+--- a/drivers/board/fastrpc.c
++++ b/drivers/board/fastrpc.c
+@@ -1045,8 +1045,8 @@ frpc_thread(__unused void *parameter, __unused wait_result_t result)
+ 
+ 		args[0] = (struct frpc_arg){ &process, sizeof(process) };
+ 		error = frpc_call(HANDLE_PROCESS, SCALARS(0, 1, 0), args, true, &value);
+-		tell("fastrpc: attach to the sensors' domain: %s (the DSP says %d)\n", error ? "NOT ANSWERED" : value ? "REFUSED" : "done",
+-		    value);
++		tell("fastrpc: attach to the sensors' domain: %s (transport %d, DSP %d)\n", error ? "NOT ANSWERED" : value ? "REFUSED" : "done",
++		    error, value);
+ 		space_faults("after the attach");
+ 		if (error != 0 || value != 0) {
+ 			goto out;
+@@ -1072,7 +1072,7 @@ frpc_thread(__unused void *parameter, __unused wait_result_t result)
+ 		listener = prim_out[0];
+ 	}
+ 	error = frpc_call(listener, SCALARS(0, 0, 0), args, false, &value);
+-	tell("fastrpc: our listener registered: %s (the DSP says %d)\n", error ? "NOT ANSWERED" : "answered", value);
++	tell("fastrpc: our listener registered: %s (transport %d, DSP %d)\n", error ? "NOT ANSWERED" : "answered", error, value);
+ 	if (error != 0 || value != 0) {
+ 		goto out;
+ 	}
+diff --git a/drivers/board/ipa.c b/drivers/board/ipa.c
+index 7e90bda..83c69c3 100644
+--- a/drivers/board/ipa.c
++++ b/drivers/board/ipa.c
+@@ -1058,7 +1058,7 @@ hakios_ipa_poll(void (*receive)(uint8_t mux, const uint8_t *packet, size_t lengt
+ 			absolutetime_to_nanoseconds(mach_absolute_time(), &now_ns);
+ 			if (rx_guard_ns == 0) {
+ 				rx_guard_ns = now_ns;
+-			} else if (now_ns - rx_guard_ns >= 10000000000ull) {
++			} else if (now_ns >= rx_guard_ns && now_ns - rx_guard_ns >= 10000000000ull) {
+ 				rx_guard_ns = now_ns + 5000000000ull; /* throttle: 15 s between kicks */
+ 				rx_guard_tx = modem_tx.packets;
+ 				if (rx_guard_kicks++ < 12u) {
+diff --git a/drivers/board/modem_sm8750.c b/drivers/board/modem_sm8750.c
+index 693eedc..5d42e78 100644
+--- a/drivers/board/modem_sm8750.c
++++ b/drivers/board/modem_sm8750.c
+@@ -3451,6 +3451,9 @@ static uint64_t dms_next_us, uim_next_us, nas_next_us, sim_reprobe_us;
+ static uint16_t airplane_txn;                   /* the DMS Set Operating Mode (low power) in flight, 0: none */
+ static int airplane_phase;                      /* 0 idle, 1 low power asked, 2 low power confirmed */
+ static uint64_t mode_retry_at;
++/* One coherent UIM snapshot: two bits per physical slot (absent, present, ready),
++ * slot count in bits 8..9, one-based primary GW slot in bits 12..13 (0 unknown). */
++static unsigned cellular_slots;
+ static uint32_t sim_state;                      /* 0 no card, 1 card present, 2 an application READY */
+ static uint32_t sim_ready_slot;                 /* the physical slot whose card has a READY app; 0: none */
+ static bool sim_switched, sim_provisioned;
+@@ -3631,10 +3634,15 @@ uim_receive(__unused void *context, __unused uint32_t node, __unused uint32_t po
+ 		unsigned at = 9, slots = v[8], first_card = ~0u, primary_gw = (unsigned)(v[0] | v[1] << 8);
+ 		uint8_t ready_aid[1 + 32] = { 0 };
+ 		uint32_t new_state = 0;
++		unsigned snapshot = (slots > 2 ? 2 : slots) << 8;
++		if (v[1] < slots && v[1] < 2 && v[0] != 0xff) {
++			snapshot |= (v[1] + 1u) << 12;
++		}
+ 
+ 		say("QMI UIM: the primary GW application is slot %u application %u%s, %u slots\n", v[1], v[0],
+ 		    primary_gw == 0xffff ? " (0xff: none)" : "", slots);
+-		for (unsigned slot = 0; slot < slots && at + 6 <= size; slot++) {
++		for (unsigned slot = 0; slot < slots; slot++) {
++			if (at + 6 > size) return;
+ 			unsigned card = v[at], apps = v[at + 5];
+ 
+ 			say("QMI UIM: SLOT %u: THE CARD IS %s (%u), UPIN state %u, error %u, %u applications\n", slot + 1,
+@@ -3642,11 +3650,13 @@ uim_receive(__unused void *context, __unused uint32_t node, __unused uint32_t po
+ 			if (slot == 0) {
+ 				first_card = card;
+ 			}
++			if (slot < 2 && card == 1) snapshot |= 1u << (2 * slot);
+ 			if (card == 1 && new_state == 0) {
+ 				new_state = 1;
+ 			}
+ 			at += 6;
+-			for (unsigned a = 0; a < apps && at + 7 <= size; a++) {
++			for (unsigned a = 0; a < apps; a++) {
++				if (at + 14 > size || at + 14 + v[at + 6] > size) return;
+ 				unsigned type = v[at], state = v[at + 1], aid = v[at + 6], pin = at + 7 + aid;
+ 
+ 				say("QMI UIM:   application %u: type %u, state %u (%s), PIN1 state %u, retries %u\n", a, type, state,
+@@ -3654,6 +3664,10 @@ uim_receive(__unused void *context, __unused uint32_t node, __unused uint32_t po
+ 				    pin + 2 < size ? v[pin + 2] : 0);
+ 				if (card == 1 && state == 7) {
+ 					new_state = 2;
++					if (slot < 2 && (type == 1 || type == 2)) {
++						snapshot &= ~(3u << (2 * slot));
++						snapshot |= 2u << (2 * slot);
++					}
+ 					if (sim_ready_slot == 0) {
+ 						sim_ready_slot = slot + 1;
+ 					}
+@@ -3666,6 +3680,10 @@ uim_receive(__unused void *context, __unused uint32_t node, __unused uint32_t po
+ 				at += 7 + aid + 7;
+ 			}
+ 		}
++		if (cellular_slots != snapshot) {
++			cellular_slots = snapshot;
++			say("UIM snapshot: slots %u states %u/%u primary GW %u\n", slots, snapshot & 3, (snapshot >> 2) & 3, snapshot >> 12);
++		}
+ 		if (new_state != sim_state) {
+ 			sim_state = new_state;
+ 			hakios_cellular_publish_sim((int)sim_state);
+@@ -3903,6 +3921,8 @@ static volatile int cellular_mode;              /* what iOS asks (bits above) */
+ static volatile int cellular_mode_applied;      /* what the modem's thread has done: 0, 1 (data off) or 2 (airplane) */
+ static int sysctl_cellular_mode SYSCTL_HANDLER_ARGS;
+ SYSCTL_DECL(_kern_hakios);
++SYSCTL_UINT(_kern_hakios, OID_AUTO, cellular_slots, CTLFLAG_RD | CTLFLAG_LOCKED, &cellular_slots, 0,
++    "UIM slot states, count and primary GW slot");
+ SYSCTL_PROC(_kern_hakios, OID_AUTO, cellular_mode, CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_ANYBODY | CTLFLAG_LOCKED,
+     NULL, 0, sysctl_cellular_mode, "I", "iOS's switches: bit 0 mobile data off, bit 1 airplane mode");
+ SYSCTL_INT(_kern_hakios, OID_AUTO, cellular_mode_applied, CTLFLAG_RD | CTLFLAG_LOCKED, (int *)&cellular_mode_applied, 0,
+@@ -4524,6 +4544,8 @@ static bool wds_stats_wanted;
+ static uint64_t wds_rx_watch_tx;
+ static uint32_t wds_rx_watch_ev;
+ static uint64_t wds_rx_watch_at;
++static unsigned wds_silent_windows, wds_rx_recover;
++static bool wds_recovered, wds_seen_rx;
+ 
+ static void
+ data_reset(void)
+@@ -4919,6 +4941,11 @@ wds_receive(__unused void *context, __unused uint32_t node, __unused uint32_t po
+ 		    (mask >> 16) & 0xff, (mask >> 8) & 0xff, mask & 0xff, dns1 >> 24, (dns1 >> 16) & 0xff, (dns1 >> 8) & 0xff,
+ 		    dns1 & 0xff, dns2 >> 24, (dns2 >> 16) & 0xff, (dns2 >> 8) & 0xff, dns2 & 0xff, mtu, result, error);
+ 		if (result == 0 && ip != 0 && wds_handle != 0 && data_wanted()) {
++			if (!wds_up) {
++				hakios_ipa_modem_counts(&wds_rx_watch_tx, &wds_rx_watch_ev);
++				wds_rx_watch_at = wds_silent_windows = 0;
++				wds_seen_rx = false;
++			}
+ 			wds_up = true;
+ 			hakios_cellular_publish_data(true, ip, gw, dns1, dns2, mtu);
+ 			hakios_cell_session(true, ip, mask, gw, dns1, dns2, mtu);
+@@ -5231,14 +5258,25 @@ wds_advance(void)
+ 		uint32_t rx_ev = 0;
+ 		hakios_ipa_modem_counts(&tx_pkts, &rx_ev);
+ 		if (rx_ev != wds_rx_watch_ev) {
++			wds_seen_rx = true;
++			wds_silent_windows = 0;
+ 			wds_rx_watch_ev = rx_ev;
+ 			wds_rx_watch_tx = tx_pkts;
+ 			wds_rx_watch_at = 0;
+ 		} else if (tx_pkts >= wds_rx_watch_tx + 64u) {
+ 			if (wds_rx_watch_at == 0) {
+ 				wds_rx_watch_at = now;
+-			} else if (now - wds_rx_watch_at >= 12000000ULL) {
++			} else if (now >= wds_rx_watch_at && now - wds_rx_watch_at >= 12000000ULL) {
+ 				static const uint8_t stats_ask[] = { 0x01, 4, 0, 0x7f, 0, 0, 0 };
++				/* Only the diagnostic profile opts in. Require previous RX and
++				 * three fresh 64-packet windows. One WDS cycle per boot, no
++				 * radio reset, no changes to APN, SIM or Wi-Fi. */
++				if (wds_rx_recover == 1 && wds_seen_rx && !wds_recovered &&
++				    wds_handle && nas_client.state.registered && ++wds_silent_windows >= 3) {
++					wds_recovered = true;
++					data_session_stop("sustained IPA RX silence; one-shot WDS recovery");
++					return;
++				}
+ 				wds_rx_watch_at = now + 3000000ULL; /* throttle: 15 s */
+ 				wds_rx_watch_tx = tx_pkts;
+ 				say("wds: RX silent while TX climbed (tx=%llu, rx_ev=%u); probing WDS status + stats\n",
+@@ -5795,6 +5833,7 @@ modem_sm8750_thread(__unused void *arg, __unused wait_result_t wr)
+ 	bool nodsm = false;
+ 	const char *failed = NULL;
+ 
++	PE_parse_boot_argn("wds_rx_recover", &wds_rx_recover, sizeof(wds_rx_recover));
+ 	PE_parse_boot_argn("modem_sm8750_step", &max_step, sizeof(max_step));
+ 	PE_parse_boot_argn("modem_sm8750_listen", &listen_seconds, sizeof(listen_seconds));
+ 	if (PE_parse_boot_argn("modem_sm8750_nodsm", &host_arg, sizeof(host_arg)) && host_arg != 0) {
+diff --git a/drivers/board/ssc.c b/drivers/board/ssc.c
+index 455cb31..4b194fd 100644
+--- a/drivers/board/ssc.c
++++ b/drivers/board/ssc.c
+@@ -669,7 +669,8 @@ sample_event(unsigned s, uint64_t hub_time, const uint8_t *data, size_t length)
+ 	if (s == HAKIOS_MOTION_LIGHT) {
+ 		long long millilux = milli(v[0]);
+ 
+-		hakios_als_report(millilux < 0 ? 0 : millilux > 0xffffffffll ? 0xffffffffu : (uint32_t)millilux, "stk3a5x");
++		if (k && millilux >= 0 && millilux <= 0xffffffffll && (v[0] & 0xff800000u) < 0x7f800000u)
++			hakios_als_report((uint32_t)millilux, "ssc-ambient_light");
+ 	}
+ 	if (count <= 2 && s == HAKIOS_MOTION_PROXIMITY) {
+ 		tell("ssc: proximity %u: %s (reading %u)\n", count, v[0] ? "near" : "far", v[1]);
+diff --git a/workbench/backlight_driver_test.c b/workbench/backlight_driver_test.c
+index b6c9cbe..77698db 100644
+--- a/workbench/backlight_driver_test.c
++++ b/workbench/backlight_driver_test.c
+@@ -928,6 +928,17 @@ held_by_the_thermal_cap(void)
+ 	CHECK(m.errors == 0, "%s", m.error);
+ }
+ 
++static void
++automatic_after_sample(void)
++{
++	phone("phone-cmd", false);
++	boot_args = "backlight=2 bl_level=500 bl_auto=2";
++	hakios_backlight_init();
++	CHECK(get("auto") == 0, "stay manual before ALS");
++	hakios_als_report(12500, "ssc-ambient_light");
++	CHECK(get("auto") == 1, "real sample enables ALS");
++}
++
+ /* bl_auto=1: automatic brightness from the start, and said */
+ static void
+ automatic_from_boot_arg(void)
+@@ -966,7 +977,7 @@ main(int argc, char **argv)
+ 		{ "backend_from_boot_arg", backend_from_boot_arg }, { "incomplete_profile", incomplete_profile }, { "no_controller", no_controller },
+ 		{ "no_range", no_range }, { "lowest_is_dark", lowest_is_dark }, { "one_byte_too_few", one_byte_too_few },
+ 		{ "least_significant_first", least_significant_first }, { "held_by_the_thermal_cap", held_by_the_thermal_cap },
+-		{ "automatic_from_boot_arg", automatic_from_boot_arg }, { "soft_quiesce", soft_quiesce },
++		{ "automatic_after_sample", automatic_after_sample }, { "automatic_from_boot_arg", automatic_from_boot_arg }, { "soft_quiesce", soft_quiesce },
+ 	};
+ 
+ 	if (argc < 2) {
+diff --git a/workbench/modem_sm8750_test.c b/workbench/modem_sm8750_test.c
+index 167277d..3eccb44 100644
+--- a/workbench/modem_sm8750_test.c
++++ b/workbench/modem_sm8750_test.c
+@@ -172,8 +172,10 @@ unsigned hakios_ipa_poll(void (*receive)(uint8_t mux, const uint8_t *packet, siz
+ void hakios_ipa_status(char *to, size_t size) { snprintf(to, size, "stub"); }
+ void hakios_ipa_modem_endpoints(uint32_t *to_modem, uint32_t *from_modem)
+ { *to_modem = stub_ipa_to_modem; *from_modem = stub_ipa_from_modem; }
++static uint64_t test_tx;
++static uint32_t test_rx;
+ void hakios_ipa_modem_counts(uint64_t *tx_packets, uint32_t *rx_events)
+-{ if (tx_packets) *tx_packets = 0; if (rx_events) *rx_events = 0; }
++{ if (tx_packets) *tx_packets = test_tx; if (rx_events) *rx_events = test_rx; }
+ uint32_t hakios_ipa_mem_offset(void) { return 0; }
+ uint32_t hakios_ipa_uc_word(uint32_t offset) { (void)offset; return 0; }
+ uint32_t hakios_ipa_endpoint(uint32_t which)
+@@ -870,6 +872,7 @@ qmi_scenario(void)
+ 		at = qmi_append(card, at, 0x10, data, 49);
+ 		(void)v;
+ 		to_our_port(packet, 0x60, uim_port->number, card, at);
++		CHECK(cellular_slots == 0x1206, "UIM slot 1 ready, slot 2 detected, primary 1: %x", cellular_slots);
+ 		CHECK(sim_state == 2 && published_sim == 2, "SIM READY kept past the second slot (state %u, published %d)",
+ 		    sim_state, published_sim);
+ 		CHECK(nas_ctl_asked == true, "selection/registration asked once");
+@@ -1494,6 +1497,20 @@ wds_scenario(void)
+ 	hakios_cell_data_stats();
+ 	qmi_tick();
+ 	CHECK(tx_find(0x70, WDS_GET_PACKET_STATISTICS, NULL, 0) > 0, "active bearer can request counters");
++	wds_rx_recover = 1;
++	test_rx++;
++	wds_advance();
++	test_tx += 64;
++	wds_rx_watch_at = now_us() + 3000000ULL;
++	wds_advance();
++	CHECK(wds_silent_windows == 0 && wds_up, "no underflow during RX probe cooldown");
++	for (unsigned i = 0; i < 3; i++) {
++		test_tx += 64;
++		wds_rx_watch_at = 1;
++		wds_advance();
++		CHECK(wds_up == (i < 2), "one-shot WDS recovery window %u", i);
++	}
++	CHECK(wds_recovered && !stub_cell_up && !stub_data_up, "stalled session torn down");
+ 	wds_server(NULL, false, QMI_WDS_SVC, 1, 0, 0, 0x70);
+ 	CHECK(!wds_up && !stub_cell_up && !stub_data_up && !wds_handle && !wds_bound, "WDS loss clears route and handle");
+ 	new_server_to(packet, 1, 1, 0, 0x71);
