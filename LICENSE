@@ -1,0 +1,5 @@
+This is a multi-license source distribution. No blanket relicensing is intended.
+Keep each file's existing copyright and license. See NOTICE.md and uefi/repo/NOTICE.md.
+The original project identifies its scripts and documentation as MIT and XNU-derived
+changes as governed by the applicable upstream terms. See LICENSES/ for texts.
+Contributions without a verifiable grant require review before redistribution.

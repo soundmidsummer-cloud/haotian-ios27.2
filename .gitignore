@@ -1,0 +1,85 @@
+# What this repository never holds (samples/device-repo/BUILDING.md: "What is not here")
+
+# Upstream checkouts: fetched by scripts/sync-upstream.sh at the SHAs in upstream.lock
+/upstream/
+
+# Raw captures from the phone: the vendor's device tree, partitions, firmware.
+# Regenerate with scripts/capture-device.sh -- see docs/EVIDENCE.md for what each file proves.
+/work/
+
+# Logs of runs
+/logs/
+
+# Build output
+/build/
+/out-*/
+*.zip
+*.efi
+*.img
+*.payload
+
+# A device tree as Android has it is the vendor's (BUILDING.md, "What is not here").
+# board.dts / soc.dtsi at the top ARE committed -- they are our description, not the vendor's file.
+*.dtb
+*.dtbo
+/work/
+
+# Apple's files: never
+*.ipsw
+*.im4p
+*.dmg
+*.apfs
+identity.bin
+
+# project memory / agent state (not part of the port)
+/.workbuddy/
+work/backup/*.img
+
+# Provided UEFI module (uefi/): source (uefi/repo) is tracked; what stays local only is listed here.
+# - upstream git metadata kept beside the provided source snapshot (the pin is in upstream.lock)
+# - the third-party Linux/U-Boot/vendor reference extracts (7 MB, not part of the built UEFI)
+# - phone dumps / partition backups from the device run (private, hundreds of MB); fetch your own
+# - Python bytecode
+/uefi/repo/.git-upstream-provided/
+/uefi/reference/
+/uefi/logs/install_run/dump/
+/uefi/logs/install_run/*.img
+/uefi/.workbuddy/
+/uefi/repo/**/__pycache__/
+__pycache__/
+*.pyc
+
+/uefi/build/
+/uefi/logs/
+/private/
+/out/
+/local.toml
+**/logs/
+*.bin
+*.mbn
+*.fw
+*.tlv
+*.elf
+*.fd
+*.o
+*.a
+*.dylib
+*.macho
+*.log
+*.dtbo
+*.pem
+*.key
+*.im4*
+*.xnup
+*.ipa
+*.aea
+*.p12
+*.mobileprovision
+*.tar*
+*.zst
+*.dmp
+*.trace
+*.pcap*
+.env*
+kernelcache*
+/scripts/device-test/platform-tools/

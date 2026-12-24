@@ -1,0 +1,23 @@
+diff --git a/tools/devicetree.py b/tools/devicetree.py
+index 6b19a087..74a03be1 100644
+--- a/tools/devicetree.py
++++ b/tools/devicetree.py
+@@ -369,7 +369,8 @@ def from_dts(text, panel=None):
+             soc.setdefault('clocks', {})['dispcc'] = unit_address(node)
+         if any(re.fullmatch(r'qcom,.*-gcc(-.*)?|qcom,gcc-.*', c) for c in compatible) and unit_address(node):
+             soc.setdefault('clocks', {})['gcc'] = unit_address(node)
+-        if any(re.fullmatch(r'qcom,.*-pinctrl|qcom,.*-tlmm', c) for c in compatible) and 'gpio-controller' in node.props:
++        if (any(re.fullmatch(r'qcom,.*-pinctrl|qcom,.*-tlmm', c) and 'lpi' not in c and 'spmi' not in c
++                for c in compatible) and 'gpio-controller' in node.props):
+             reg = cells(node.props.get('reg'))
+             tiles = [name for name in strings(node.props.get('reg-names')) if name in ('north', 'south', 'east', 'west', 'center')]
+             if tiles:
+@@ -381,7 +382,7 @@ def from_dts(text, panel=None):
+                 base, size = (reg[0], reg[1]) if len(reg) == 2 else (reg[0] << 32 | reg[1], reg[2] << 32 | reg[3])
+                 # the vendor's trees give the whole 16 MiB block, in which the pins begin 1 MiB in; Linux's
+                 # give the pins themselves
+-                soc['pins'] = {'tlmm': base + 0x100000 if size >= 0x1000000 else base}
++                soc.setdefault('pins', {'tlmm': base + 0x100000 if (size >= 0x1000000 or (size >= 0x200000 and (base & 0xffffff) == 0)) else base})
+         # the SMMU of everything but the GPU: the vendor names it, Linux's is the iommu that is not Adreno's
+         if unit_address(node) and (re.fullmatch(r'apps-smmu@[0-9a-fA-F]+', node.name) or 'apps_smmu' in node.labels or (
+                 node.name.startswith('iommu@') and any(re.fullmatch(r'qcom,(.*-)?smmu-500|arm,mmu-500', c) for c in compatible)
