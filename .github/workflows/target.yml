@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'uefi/repo/**'
+      - 'boot/uefi-loader/**'
       - 'userland/**'
       - 'profiles/**'
       - 'scripts/verify_os.py'
@@ -11,7 +13,7 @@ on:
       - 'patches/kernel-*.patch'
       - 'upstream.lock'
   pull_request:
-    paths: ['userland/**', 'profiles/**', 'tests/**', 'patches/kernel-*.patch', '.github/workflows/target.yml']
+    paths: ['uefi/repo/**', 'boot/uefi-loader/**', 'userland/**', 'profiles/**', 'tests/**', 'patches/kernel-*.patch', '.github/workflows/target.yml']
 permissions:
   contents: read
 jobs:
