@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,7 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def verified_inputs(art, fw, expected):
+def verified_inputs(art, fw, expected, adb_dir=None, adb_sha=None):
     manifest = (art / "build-manifest.json").read_bytes()
     m = json.loads(manifest)
     b = m["build"]
@@ -39,14 +40,29 @@ def verified_inputs(art, fw, expected):
                                         "rev-parse", "HEAD"], text=True).strip()
         require(head == m["upstream_lock"]["entries"][group]["sha"], "upstream revision mismatch")
     bins = {}
-    for name in ("mach.development.bcm2837", "adb-loader/loader-adb.efi", "OpenDuet.fd",
-                 "launchd", "gpu_check", "gpu_render"):
+    loader = "adb-loader/loader-adb.efi"
+    files = ["mach.development.bcm2837", "OpenDuet.fd", "launchd", "gpu_check", "gpu_render"]
+    if adb_dir:
+        require(re.fullmatch("[0-9a-f]{64}", adb_sha or ""), "supply trusted --adb-sha256")
+        module = runpy.run_path(str(ROOT / "scripts/pack-adb-metal.py"))["module"]
+        bins[loader] = module(adb_dir / "loader.efi", True, {})
+        require(sha(bins[loader]) == adb_sha, "ADB loader mismatch")
+    else:
+        require(adb_sha is None, "--adb-sha256 requires --adb-dir")
+        require(loader in b["artifact_file_sha256"], "current CI requires --adb-dir and --adb-sha256")
+        files.append(loader)
+    for name in files:
         data = (art / name).read_bytes()
         require(sha(data) == b["artifact_file_sha256"][name]["sha256"], "bad " + name)
         bins[name] = data
-    spec = (ROOT / "scripts/fetch-haotian-fw.sh").read_text(encoding="utf-8")
+    spec = (ROOT / "proprietary-files.txt").read_text(encoding="utf-8")
     blobs = {}
-    for name, digest, length in re.findall(r'"(gen80000_\w+\.\w+)\|[^|]+\|([a-f0-9]{64})\|(\d+)"', spec):
+    for row in spec.splitlines():
+        if not row.startswith("gpu "):
+            continue
+        _, name, length, digest = row.split()
+        require(re.fullmatch(r"gen80000_[a-z]+\.[a-z]+", name) and name not in blobs
+                and not (fw / name).is_symlink(), "invalid firmware name")
         data = (fw / name).read_bytes()
         require(len(data) == int(length) and sha(data) == digest, "bad firmware " + name)
         blobs[name] = data
@@ -84,12 +100,17 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--artifact-dir", required=True, type=Path)
     cli.add_argument("--fw-dir", required=True, type=Path)
+    cli.add_argument("--adb-dir", type=Path, help="verified standalone resident Loader directory")
+    cli.add_argument("--adb-sha256", help="trusted SHA256 of the standalone loader.efi")
     cli.add_argument("--sha", required=True)
     cli.add_argument("--out", required=True, type=Path)
     args = cli.parse_args()
     if args.out.exists():
         sys.exit("refusing to overwrite an existing directory")
-    m, digest, bins, blobs = verified_inputs(args.artifact_dir, args.fw_dir, args.sha)
+    require(args.out.resolve().is_relative_to((ROOT / "private").resolve())
+            or not args.out.resolve().is_relative_to(ROOT), "use private/ or a directory outside the repo")
+    m, digest, bins, blobs = verified_inputs(args.artifact_dir, args.fw_dir, args.sha,
+                                             args.adb_dir, args.adb_sha256)
     root = make_root(bins, blobs)
     recipe = haotian_usb_recipe()
     images = {}
@@ -117,4 +138,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"pack-gpu-ab: {exc}")
