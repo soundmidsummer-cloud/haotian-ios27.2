@@ -14,7 +14,7 @@ for lib in brightness backlight; do
 done
 cd "$out"
 for f in HakiosAudio libhakios-{brightness,backlight}.dylib; do
-    xcrun lipo -verify_arch arm64e "$f"
+    xcrun lipo "$f" -verify_arch arm64e
 done
 shasum -a 256 HakiosAudio libhakios-{brightness,backlight}.dylib > SHA256SUMS
 shasum -a 256 -c SHA256SUMS
