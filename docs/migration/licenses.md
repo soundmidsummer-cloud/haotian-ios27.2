@@ -25,7 +25,7 @@ Apple IPSW、KernelCache、DeviceTree、系统镜像与解包文件；Qualcomm/�
 
 ## 历史显示屏标识风险
 
-原始 `board.dts` 第 22 行注释含有面板字符串 `cell id AV154BK03TBJ9`，该内容出现在新仓库首个提交 `07f0702` 引用的旧 blob `3997b5b2bc42d1b7834ebc434c748636bcc3d6de` 中，也存在于旧仓库 `haotian-hakios` 的公开历史。该值看似显示屏面板批次/型号标识；无法仅凭仓库证据确认它是否逐屏唯一。已执行：
+原始 `board.dts` 第 22 行注释含有一段以 `cell id` 开头的显示屏面板字符串（不在本文复述），该内容出现在新仓库首个提交 `07f0702` 引用的旧 blob `3997b5b2bc42d1b7834ebc434c748636bcc3d6de` 中，也存在于旧仓库 `haotian-hakios` 的公开历史。该值看似显示屏面板批次/型号标识；无法仅凭仓库证据确认它是否逐屏唯一。已执行：
 
 1. 提交 `9764a45` 从当前 `board.dts` 移除该注释并更新 `manifests/migration.lock` 的保护摘要。
 2. `scripts/public_check.py` 新增面板标识规则，阻止新文件包含同类内容。
