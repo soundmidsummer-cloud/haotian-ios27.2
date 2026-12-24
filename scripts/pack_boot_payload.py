@@ -79,16 +79,22 @@ def sha256_file(path: pathlib.Path) -> str:
 
 def xnup_pack(entries: list[tuple[str, bytes]], cmdline: str = "") -> bytes:
     body = bytearray()
+    seen = set()
 
     def add(name: str, data: bytes) -> None:
         raw = name.encode("ascii")
-        if len(raw) > 15:
-            raise ValueError(f"XNUP entry name too long: {name}")
+        if not raw or len(raw) > 15 or b"\0" in raw or raw in seen:
+            raise ValueError("invalid or repeated XNUP name")
+        seen.add(raw)
         body.extend(struct.pack("<16sII", raw, len(data), 0))
         body.extend(data)
         body.extend(b"\0" * (-len(data) % 16))
 
+    if "\0" in cmdline:
+        raise ValueError("NUL in boot arguments")
     for name, data in entries:
+        if name == "cmdline":
+            raise ValueError("use the cmdline argument")
         add(name, data)
     if cmdline:
         add("cmdline", cmdline.encode("utf-8") + b"\0")
@@ -102,20 +108,32 @@ def xnup_parse(blob: bytes) -> list[tuple[str, bytes]]:
     magic, size = struct.unpack_from("<II", blob)
     if magic != XNUP_MAGIC:
         raise ValueError(f"not XNUP (magic {magic:#x})")
-    if 8 + size > len(blob):
-        raise ValueError("XNUP size past blob")
+    if 8 + size != len(blob):
+        raise ValueError("XNUP size mismatch")
     body, at, out = blob[8:8 + size], 0, []
+    seen = set()
     while at + 24 <= len(body):
-        name_raw, length, _ = struct.unpack_from("<16sII", body, at)
-        name = name_raw.rstrip(b"\0").decode("ascii", "replace")
-        if not name:
-            break
+        field, length, reserved = struct.unpack_from("<16sII", body, at)
         at += 24
-        if at + length > len(body):
-            raise ValueError(f"XNUP entry {name} past payload end")
-        out.append((name, body[at:at + length]))
-        at += length + (-length % 16)
-    return out
+        raw, sep, tail = field.partition(b"\0")
+        if reserved or not sep or any(tail) or raw in seen:
+            raise ValueError("malformed or duplicate XNUP entry")
+        if not raw:
+            if length or at != len(body):
+                raise ValueError("invalid XNUP terminator")
+            return out
+        seen.add(raw)
+        name = raw.decode("ascii")
+        end = at + length
+        padded = end + (-length % 16)
+        if padded > len(body) or any(body[end:padded]):
+            raise ValueError("truncated entry or nonzero padding")
+        data = body[at:end]
+        if name == "cmdline" and (not data.endswith(b"\0") or b"\0" in data[:-1]):
+            raise ValueError("invalid cmdline")
+        out.append((name, data))
+        at = padded
+    raise ValueError("missing XNUP terminator")
 
 
 def need(path: pathlib.Path, what: str) -> bytes:
