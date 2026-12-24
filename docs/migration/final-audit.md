@@ -6,7 +6,7 @@
 
 |项目|状态|
 |---|---|
-|新仓库|https://github.com/soundmidsummer-cloud/haotian-ios27.2 ，`main` 独立根提交 `07f0702a324c5ba763a8be7b6fa73b1097d9d121`，27 个逐项提交，无旧仓库父对象|
+|新仓库|https://github.com/soundmidsummer-cloud/haotian-ios27.2 ，`main` 以独立根提交 `07f0702a324c5ba763a8be7b6fa73b1097d9d121` 起始，后续逐项提交，无旧仓库父对象（完整列表见 commit-map）|
 |远端|`origin` 新仓库；`upstream` OOSEX `oosexgang/hakios-xnu-kernel`；`legacy` 旧仓库 `soundmidsummer-cloud/haotian-hakios`（仅供审计，禁止推送）|
 |旧仓库审计|6 个远端分支、0 Tag、431 个远端可达提交；另有本地缓存分支共 21 个引用。完整提交、独有提交、补丁重放与构建证据见 [source-audit](source-audit.md)、[branch-matrix](branch-matrix.md)、[feature-matrix](feature-matrix.md)、[build-history](build-history.md) 及同目录 TSV|
 |迁移方式|从 `3a1cf607afc3fe6dedc0754f9638b381fc4186c1` 的源码快照建立干净根提交，逐条记录 `Source:` 和 [commit-map](commit-map.md)；旧仓库不变，不推旧对象/日志/固件/安装包|
