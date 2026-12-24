@@ -1,0 +1,117 @@
+Source: iola1999/hackios-xnu-kernel@671bebabf5bdb890cf2b1632554b4c0f33fb8327
+APSL-2.0. Adapt GMU record and ZAP overlap checks to haotian. Retain board ranges.
+
+diff --git a/drivers/board/adreno_gen8.c b/drivers/board/adreno_gen8.c
+--- a/drivers/board/adreno_gen8.c
++++ b/drivers/board/adreno_gen8.c
+@@ -287,6 +287,85 @@
+ 		return ADRENO8_FW_MEMORY;
+ 	}
+ 	return ADRENO8_FW_INVALID;
++}
++
++/* Adapted from iola1999/hackios-xnu-kernel adreno8_wire_private.h (APSL-2.0). */
++struct adreno8_fw_block {
++	uint32_t address, size, type, value;
++};
++
++static inline bool
++adreno8_ranges_overlap(uint32_t a, uint32_t a_size, uint32_t b, uint32_t b_size)
++{
++	return a_size != 0 && b_size != 0 && (uint64_t)a < (uint64_t)b + b_size && (uint64_t)b < (uint64_t)a + a_size;
++}
++
++/* A zero-size record reserves value bytes; size counts bytes present in the file. */
++static inline bool
++adreno8_fw_next(const uint8_t *data, uint32_t bytes, uint32_t *offset, struct adreno8_fw_block *block)
++{
++	if (*offset > bytes || bytes - *offset < sizeof(*block)) {
++		return false;
++	}
++	memcpy(block, data + *offset, sizeof(*block));
++	if (block->size > bytes - *offset - sizeof(*block) || (block->size & 3) ||
++	    (block->size && ((block->address & 3) || adreno8_fw_region(block->address, block->size) == ADRENO8_FW_INVALID))) {
++		return false;
++	}
++	*offset += sizeof(*block) + block->size;
++	return true;
++}
++
++/* Validate before allocation or TCM writes. Metadata precedes all payload records. */
++static inline bool
++adreno8_fw_validate(const uint8_t *data, uint32_t bytes)
++{
++	uint32_t at = 0;
++	bool payload = false;
++	struct adreno8_fw_block block;
++
++	/* Bound the quadratic prior-record check on malformed or oversized input. */
++	unsigned records = 0;
++	while (at < bytes) {
++		if (++records > 1024u) {
++			return false;
++		}
++		uint32_t record = at, scan = 0;
++		bool covered;
++		struct adreno8_fw_block prior;
++
++		if (!adreno8_fw_next(data, bytes, &at, &block)) {
++			return false;
++		}
++		if (!block.size) {
++			if (payload) {
++				return false;
++			}
++			if ((block.type == 1 || block.type == 7) &&
++			    adreno8_fw_region(block.address, block.value) == ADRENO8_FW_INVALID) {
++				return false;
++			}
++			continue;
++		}
++		payload = true;
++		covered = adreno8_fw_region(block.address, block.size) != ADRENO8_FW_MEMORY;
++		while (scan < record) {
++			if (!adreno8_fw_next(data, bytes, &scan, &prior)) {
++				return false;
++			}
++			if (prior.size && adreno8_ranges_overlap(block.address, block.size, prior.address, prior.size)) {
++				return false;
++			}
++			if (!prior.size && (prior.type == 1 || prior.type == 7) &&
++			    adreno8_range_contains(prior.address, prior.value, block.address, block.size)) {
++				covered = true;
++			}
++		}
++		if (!covered) {
++			return false;
++		}
++	}
++	return payload;
+ }
+ 
+ static bool
+@@ -1818,6 +1897,13 @@
+ 		    memsz > ~0u - addr || addr + memsz > ~0u - 4095u) {
+ 			return false;
+ 		}
++		/* K90 adreno8_zap.c rejects overlapping destination segments. */
++		for (uint32_t j = 0; j < img->count; j++) {
++			const struct adreno8_zap_seg *prev = &img->segments[j];
++			if (adreno8_ranges_overlap(addr, memsz, prev->address, prev->memory_size)) {
++				return false;
++			}
++		}
+ 		struct adreno8_zap_seg *seg = &img->segments[img->count++];
+ 		seg->file_offset = off;
+ 		seg->file_size = filesz;
+@@ -5073,6 +5159,10 @@
+ 		printf("adreno8: step 6: gen80000_gmu.bin missing in ramdisk\n");
+ 		return;
+ 	}
++	if (fw_size > 0xffffffffu || !adreno8_fw_validate(fw, (uint32_t)fw_size)) {
++		printf("adreno8: step 6: invalid GMU firmware records\n");
++		return;
++	}
+ 	smmu = ml_io_map(b->adreno.smmu, SMMU_SIZE);
+ 	gmu = ml_io_map(b->adreno.gmu, GMU_SIZE);
+ 	gpu = ml_io_map(b->adreno.gpu, GPU_SIZE);
