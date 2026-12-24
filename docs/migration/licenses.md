@@ -30,6 +30,7 @@ Apple IPSW、KernelCache、DeviceTree、系统镜像与解包文件；Qualcomm/�
 1. 提交 `9764a45` 从当前 `board.dts` 移除该注释并更新 `manifests/migration.lock` 的保护摘要。
 2. `scripts/public_check.py` 新增面板标识规则，阻止新文件包含同类内容。
 3. 按不强制推送、不改写旧历史的约束，没有重写 `07f0702` 或旧仓库历史。因此该字符串仍可从公开 Git 历史读取。若持有人确认它属于需清除的标识，应由持有人在协调后决定是否重写历史并轮换相关凭据/记录；本仓库不擅自强制推送。
+4. 本轮撰写本说明时，曾于提交 `299a42f` 的 `docs/migration/licenses.md` 中复述该字符串，随后在 `1d3d6a2` 从当前文件删除。按不强制推送约束未改写 `299a42f`，所以历史对象 `2c5732bf…` 仍含该值。`scripts/public_check.py --history` 只把旧 `board.dts` blob 与这一个文档 blob 作为已知历史例外并打印提示，其余对象仍阻止；当前树已不含该值。
 
 ## 其他审计结论
 

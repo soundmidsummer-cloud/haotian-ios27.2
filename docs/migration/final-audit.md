@@ -61,7 +61,7 @@ Metal 产物已解包核对：`libannibaleair.dylib`（13,840,080 B）与 `Annib
 本地复核（Linux/WSL）：
 
 - `python3 scripts/maintenance.py migration-check`：补丁队列、保护摘要、锁一致性与公开扫描通过。
-- `python3 scripts/public_check.py --history`：通过，唯一历史提示为已记录的 `board.dts` 旧 blob cell 标识。
+- `python3 scripts/public_check.py --history`：通过；只对两个已知历史 blob（原 `board.dts` 与首次撰写说明的 `licenses.md` 旧版本）打印提示，当前树与其他对象全部通过。
 - `bash scripts/verify-build.sh`：退出 0；含 XNU 补丁应用、host 单元测试、SM8750 驱动模拟、OpenDuet 离线证据测试、板包与 workbench 检查。日志留存本机 `out-linux/`。
 - 两条 QEMU 启动链（稳定 OpenDuet 与 `uefi` 模块）此前已在本地回放进 Darwin shell，复跑命令见 [构建与下载](../build/README.md)。本轮机测结果以最新 CI 运行的 `qemu-boot-*.json` 为准。
 
@@ -76,7 +76,7 @@ Metal 产物已解包核对：`libannibaleair.dylib`（13,840,080 B）与 `Annib
 
 - 许可证为多许可分发，未统一改写；APSL-2.0、MIT、OFL-1.1、K90 通知及各第三方通知均在 `LICENSES/`、`NOTICE.md`、`uefi/repo/NOTICE.md` 保留。详见 [licenses](licenses.md)。
 - 未提交 Apple IPSW/KernelCache、厂商固件、序列号、IMEI/MAC、日志或凭据；专有输入仅以 `proprietary-files.txt` 记录文件名与本地摘要。
-- 历史风险：首个提交中的旧 `board.dts` blob `3997b5b2…` 仍含面板标识注释（`9764a45` 已从 HEAD 移除并加检查，但按禁止强推未改写历史）。该值是否逐屏唯一未确认，已写入 [licenses](licenses.md) 供持有人决定是否另行清理。
+- 历史风险：首个提交中的旧 `board.dts` blob `3997b5b2…` 仍含面板标识注释；`9764a45` 已从 HEAD 移除并加检查。首次说明文档的提交 `299a42f` 曾复述该值，已在 `1d3d6a2` 删除；按禁止强推未改写这两个历史对象，已在 [licenses](licenses.md) 记录并列入检查器已知历史例外。该值是否逐屏唯一未确认，是否另行清理历史由持有人决定。
 
 ## 6. 未完成与待验证（不标为已完成）
 

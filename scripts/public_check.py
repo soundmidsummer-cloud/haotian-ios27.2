@@ -50,8 +50,10 @@ for oid, name in paths.items():
             bad.add(name)
         continue
     if panel.search(blob):
-        if history and oid == "3997b5b2bc42d1b7834ebc434c748636bcc3d6de":
-            print("Historical panel metadata in the original board.dts blob. See docs/migration/licenses.md")
+        if history and oid in ("3997b5b2bc42d1b7834ebc434c748636bcc3d6de",
+                               "2c5732bfe0ef3b3cda965450b39d91d6670135cf"):
+            print("Known historical panel metadata (original board.dts or first licensing note). "
+                  "See docs/migration/licenses.md")
         else:
             bad.add(name + " panel metadata")
     for index, rule in enumerate(rules):
