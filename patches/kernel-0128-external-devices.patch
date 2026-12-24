@@ -1,0 +1,154 @@
+From e6bc7ddbd060034c4f5cd3bca089a9dca091edcf Mon Sep 17 00:00:00 2001
+From: OOSEX contributors (see original commit)
+Date: Sat, 19 Dec 2026 14:29:31 +0530
+Subject: [PATCH] boards: honor HAKIOS_DEVICES when importing the package
+ reader
+
+Move environment lookup from main() to package discovery in tools/boards.py. Header generation and arch/arm64/boot/mkboot.py must see the same external packages. Keep in-tree and explicit --devices paths first, and use the same external paths for misplaced package diagnostics.
+
+Reproduced the missing UEFI in the image packer before the change. Ran the board, boot image and device package host suites. All 132 tests pass. The regressions include precedence and a change of environment in one process. No hardware is required.
+---
+ tools/boards.py          | 12 ++++++++----
+ workbench/boards_test.py | 24 ++++++++++++++++++++++++
+ workbench/mkboot_test.py | 18 ++++++++++++++++++
+ 3 files changed, 50 insertions(+), 4 deletions(-)
+
+diff --git a/tools/boards.py b/tools/boards.py
+index d9f255a6..fafdd484 100755
+--- a/tools/boards.py
++++ b/tools/boards.py
+@@ -270,11 +270,16 @@ def shown(path):
+         return Path(path)
+ 
+ 
++def environment_devices():
++    """Read the package search path for imported users of load() as well as the CLI."""
++    return [Path(d) for d in os.environ.get('HAKIOS_DEVICES', '').split(os.pathsep) if d]
++
++
+ def board_files():
+     """Every device package's board file, arch/arm64/boot/dts/'s first (the template is not a board)."""
+     seen = {}
+     old = ROOT / OLD_DEVICES
+-    for directory in [DEVICES] + ([old] if old.is_dir() and old != DEVICES else []) + MORE_DEVICES:
++    for directory in [DEVICES] + ([old] if old.is_dir() and old != DEVICES else []) + MORE_DEVICES + environment_devices():
+         for path in sorted(Path(directory).glob('*/board.dts')):
+             if not path.parent.name.startswith(('_', '.')):
+                 seen.setdefault(path.parent.name, path)
+@@ -1758,7 +1763,7 @@ TO_FILL_IN = re.compile(r'^\s*//\s*([\w-]+) = .*?//\s*TO FILL IN( for [\w ]+\{ \
+ 
+ def misplaced(name):
+     """What lies where NAME's package was looked for when it is no package there, in words; '' when nothing does."""
+-    for directory in [DEVICES] + MORE_DEVICES:
++    for directory in [DEVICES] + MORE_DEVICES + environment_devices():
+         place = Path(directory) / name
+         if not place.is_dir():
+             continue
+@@ -1999,14 +2004,13 @@ def main(arguments=None):
+     for directory in options.devices:
+         if not directory.is_dir():
+             raise SystemExit(f'--devices {directory}: no such directory (it names a directory of packages, DIR/NAME/board.dts)')
+-    for directory in options.devices + [Path(d) for d in os.environ.get('HAKIOS_DEVICES', '').split(os.pathsep) if d]:
++    for directory in options.devices + environment_devices():
+         if (directory / 'board.dts').exists():
+             # (a phone's own repository has its package at its top: tools/device.py takes it so, boards.py does not)
+             print(f'note: {directory} is one package, board.dts at its top; --devices and HAKIOS_DEVICES name the directory '
+                   f'that holds packages (DIR/NAME/board.dts). tools/device.py add --from {directory} brings it in',
+                   file=sys.stderr)
+     MORE_DEVICES.extend(options.devices)
+-    MORE_DEVICES.extend(Path(d) for d in os.environ.get('HAKIOS_DEVICES', '').split(os.pathsep) if d)
+ 
+     if options.command == 'new':
+         new_board(options.name, options.soc, options.dts, options.panel, options.description)
+diff --git a/workbench/boards_test.py b/workbench/boards_test.py
+index 222764e5..94baceb1 100755
+--- a/workbench/boards_test.py
++++ b/workbench/boards_test.py
+@@ -12,6 +12,7 @@ import sys
+ import tempfile
+ import unittest
+ from pathlib import Path
++from unittest.mock import patch
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ # The tests describe boards of their own; packages of the machine they run on (HAKIOS_DEVICES) are not theirs.
+@@ -2245,6 +2246,29 @@ class Packages(Sandbox):
+         self.assertEqual(sorted(boards.load()[1]), ['other', 'phone'])
+         self.assertIn('.name = "other"', boards.table_text(*boards.load()))
+ 
++    def test_imported_load_reads_device_search_path_at_each_call(self):
++        first, second = self.dir / 'first', self.dir / 'second'
++        self.package(first, 'phone')  # the copy in the checkout still wins
++        self.package(first, 'external', 'first-chip')
++        self.package(second, 'external', 'second-chip')
++        self.package(second, 'other')
++        with patch.dict(os.environ, HAKIOS_DEVICES=os.pathsep.join([str(first), '', str(second)])):
++            found = boards.load()[1]
++            self.assertEqual(sorted(found), ['external', 'other', 'phone'])
++            self.assertEqual(found['phone']['description'], 'A phone')
++            self.assertEqual(found['external']['soc'], 'first-chip')
++            boards.MORE_DEVICES.append(second)
++            self.assertEqual(boards.load()[1]['external']['soc'], 'second-chip')
++            boards.MORE_DEVICES.clear()
++        self.assertEqual(sorted(boards.load()[1]), ['phone'])
++
++    def test_misplaced_external_package_names_the_extra_directory(self):
++        external = self.dir / 'elsewhere'
++        self.package(external / 'too-deep', 'other')
++        with patch.dict(os.environ, HAKIOS_DEVICES=str(external)):
++            self.assertIn('one directory too deep', boards.misplaced('too-deep'))
++        self.assertEqual(boards.misplaced('too-deep'), '')
++
+     def test_a_package_of_the_repository_comes_before_one_of_the_same_name_elsewhere(self):
+         elsewhere = self.dir / 'elsewhere'
+         self.package(elsewhere, 'phone')
+diff --git a/workbench/mkboot_test.py b/workbench/mkboot_test.py
+index 9f211e57..659b902e 100755
+--- a/workbench/mkboot_test.py
++++ b/workbench/mkboot_test.py
+@@ -3,6 +3,7 @@
+ import hashlib
+ import importlib.util
+ import io
++import os
+ import contextlib
+ import shutil
+ import tempfile
+@@ -10,6 +11,7 @@ import struct
+ import unittest
+ import zlib
+ from pathlib import Path
++from unittest.mock import patch
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ spec = importlib.util.spec_from_file_location('mkboot', ROOT / 'arch/arm64/boot/mkboot.py')
+@@ -30,6 +32,21 @@ def fields(image):
+ 
+ 
+ class Image(unittest.TestCase):
++    def test_uefi_from_an_external_device_package(self):
++        with tempfile.TemporaryDirectory() as directory:
++            package = Path(directory) / 'test-external'
++            package.mkdir()
++            (package / 'soc.dtsi').write_text('/ { name = "chip"; description = "Test chip"; };\n')
++            (package / 'board.dts').write_text(
++                '/ { name = "test-external"; description = "Test phone"; soc = "chip"; features = <>;\n'
++                '    backlight { type = "none"; };\n'
++                '    uefi { fd-base = <0x9fd00000>; fd-size = <0x1000>; };\n};\n')
++            with patch.dict(os.environ, HAKIOS_DEVICES=directory):
++                self.assertEqual(mkboot.uefi_board('test-external'), ('test-external', UEFI))
++            with patch.dict(os.environ, HAKIOS_DEVICES=''):
++                with self.assertRaisesRegex(SystemExit, 'no board "test-external"'):
++                    mkboot.uefi_board('test-external')
++
+     def test_the_kernel_is_the_shim_the_uefi_and_the_payload_then_the_tree(self):
+         image = mkboot.pack(SHIM, IMAGE, DTB, PAYLOAD, UEFI)
+         magic, kernel_size, ramdisk_size, second_size, page, version = fields(image)
+@@ -59,6 +76,7 @@ class Image(unittest.TestCase):
+     def test_the_same_inputs_give_the_same_file(self):
+         self.assertEqual(mkboot.pack(SHIM, IMAGE, DTB, PAYLOAD, UEFI), mkboot.pack(SHIM, IMAGE, DTB, PAYLOAD, UEFI))
+ 
++    @patch.dict(os.environ, HAKIOS_DEVICES='')
+     def test_the_phone_is_the_one_package_with_a_uefi_node_that_is_right(self):
+         boards = mkboot.boards
+         directory = Path(tempfile.mkdtemp())
