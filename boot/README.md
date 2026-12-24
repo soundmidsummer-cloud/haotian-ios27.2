@@ -37,5 +37,5 @@ the board package (`board.dts`, `soc.dtsi`, adapted to `haotian`/SM8750 — neve
   loader in `upstream/kernel/arch/arm64/boot/` at the locked SHA, with the haotian payload
   base `0xB9000000` / max `0x04000000` (not K90's `0xF0000000` / `0x03700000`, not QEMU's
   defaults).
-- **Interface contract and tests:** [`docs/BOOT_CHAIN_INTERFACE.md`](../docs/BOOT_CHAIN_INTERFACE.md),
+- **Interface contract and tests:** [`docs/architecture/README.md`](../docs/architecture/README.md),
   `scripts/test-boot-interface.py`, `scripts/qemu_boot_test.py`, `scripts/pack_boot_payload.py`.
